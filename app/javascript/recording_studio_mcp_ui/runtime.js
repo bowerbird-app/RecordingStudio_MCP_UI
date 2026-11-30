@@ -5,7 +5,10 @@
   var data = {};
   var dirty = false;
   var listeners = [];
+  var displayModeListeners = [];
   var app = null;
+  var displayMode = "inline";
+  var APP_DISPLAY_MODES = [ "inline", "fullscreen" ];
 
   function readConfig() {
     var node = document.getElementById("mcp-ui-config");
@@ -93,10 +96,15 @@
 
     var instance = new Sdk.App(
       { name: config.widgetId || "recording-studio-mcp-ui", version: config.version || "0.1.0" },
-      {}
+      { availableDisplayModes: APP_DISPLAY_MODES }
     );
     instance.ontoolresult = function (params) {
       applyHostToolResult(params);
+    };
+    instance.onhostcontextchanged = function (params) {
+      if (params && typeof params.displayMode === "string") {
+        applyDisplayMode(params.displayMode);
+      }
     };
     var transport = new Sdk.PostMessageTransport(window.parent, window.parent);
     return instance.connect(transport).then(function () {
@@ -138,6 +146,74 @@
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     if (!url.hostname) return null;
     return url.href;
+  }
+
+  function knownDisplayMode(value) {
+    return APP_DISPLAY_MODES.indexOf(value) !== -1 ? value : null;
+  }
+
+  function hostContext() {
+    if (!app || typeof app.getHostContext !== "function") return null;
+    var context = app.getHostContext();
+    return context && typeof context === "object" ? context : null;
+  }
+
+  function hostAllowsDisplayMode(mode) {
+    var context = hostContext();
+    if (!context) return false;
+    var modes = context.availableDisplayModes;
+    return Array.isArray(modes) && modes.indexOf(mode) !== -1;
+  }
+
+  function displayModeRoots() {
+    var roots = [];
+    if (document.documentElement) roots.push(document.documentElement);
+    var widget = typeof document.getElementById === "function" ? document.getElementById("mcp-ui-root") : null;
+    if (widget && roots.indexOf(widget) === -1) roots.push(widget);
+    return roots;
+  }
+
+  function setDisplayModeClass(node, mode) {
+    if (!node || !node.classList) return;
+    APP_DISPLAY_MODES.forEach(function (name) {
+      var className = "mcp-display-mode-" + name;
+      if (name === mode) {
+        if (typeof node.classList.add === "function") node.classList.add(className);
+      } else if (typeof node.classList.remove === "function") {
+        node.classList.remove(className);
+      }
+    });
+  }
+
+  function emitDisplayMode(mode) {
+    if (typeof root.CustomEvent !== "function") return;
+    var event = new root.CustomEvent("mcp-display-mode", { detail: { mode: mode } });
+    if (document && typeof document.dispatchEvent === "function") document.dispatchEvent(event);
+    if (typeof root.dispatchEvent === "function") root.dispatchEvent(event);
+  }
+
+  function applyDisplayMode(value) {
+    var mode = knownDisplayMode(value);
+    if (!mode) return displayMode;
+    var changed = mode !== displayMode;
+    displayMode = mode;
+    displayModeRoots().forEach(function (node) {
+      if (typeof node.setAttribute === "function") node.setAttribute("data-mcp-display-mode", mode);
+      setDisplayModeClass(node, mode);
+    });
+    if (changed) {
+      emitDisplayMode(mode);
+      displayModeListeners.slice().forEach(function (listener) {
+        listener(mode);
+      });
+    }
+    return displayMode;
+  }
+
+  function syncDisplayModeFromHost() {
+    var context = hostContext();
+    var fromHost = context ? knownDisplayMode(context.displayMode) : null;
+    return applyDisplayMode(fromHost || "inline");
   }
 
   var mcpUI = {
@@ -203,11 +279,41 @@
         return result;
       });
     },
+    displayMode: function () {
+      return displayMode;
+    },
+    onDisplayMode: function (listener) {
+      displayModeListeners.push(listener);
+      return function () {
+        displayModeListeners = displayModeListeners.filter(function (item) { return item !== listener; });
+      };
+    },
+    requestDisplayMode: function (mode) {
+      var requested = knownDisplayMode(mode);
+      if (!requested) {
+        return Promise.resolve({ mode: displayMode });
+      }
+      if (!app || typeof app.requestDisplayMode !== "function" || !hostAllowsDisplayMode(requested)) {
+        return Promise.resolve({ mode: displayMode });
+      }
+
+      return Promise.resolve().then(function () {
+        return app.requestDisplayMode({ mode: requested });
+      }).then(function (result) {
+        var applied = result && knownDisplayMode(result.mode);
+        if (applied) applyDisplayMode(applied);
+        else syncDisplayModeFromHost();
+        return { mode: displayMode };
+      }).catch(function () {
+        return { mode: displayMode };
+      });
+    },
     start: function () {
       config = readConfig();
       setData(config.data || {});
       return connectApp().then(function (instance) {
         app = instance;
+        syncDisplayModeFromHost();
         return config;
       });
     }

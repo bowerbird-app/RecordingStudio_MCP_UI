@@ -53,6 +53,8 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "fp-button"
     assert_includes response.body, "No link transport"
     assert_includes response.body, "[data-mcp-link]"
+    assert_includes response.body, "[data-mcp-expand]"
+    assert_includes response.body, "requestDisplayMode"
     config = JSON.parse(response.body[%r{id="mcp-ui-config">(?<json>.*?)</script>}m, :json])
     assert_equal "https://example.com/demos/#{@project.id}", config.dig("data", "url")
     refute_includes response.body, %(href="https://example.com/demos/#{@project.id}")
