@@ -94,6 +94,47 @@ class PackagerTest < Minitest::Test
     refute i18n.key?("runtime")
   end
 
+  class RuntimeBindingComponent < ViewComponent::Base
+    def initialize(data:)
+      super()
+      @data = data
+    end
+
+    def call
+      <<~HTML.html_safe
+        <p data-mcp-text="hero.title"></p>
+        <img data-mcp-src-field="hero.image_url" alt="">
+        <ul>
+          <template data-mcp-list-field="credits">
+            <li>
+              <span data-mcp-text="name"></span>
+              <img data-mcp-src-field="photo.url" alt="">
+            </li>
+          </template>
+        </ul>
+      HTML
+    end
+  end
+
+  def test_package_keeps_empty_runtime_binding_placeholders
+    RecordingStudio::MCP_UI.register(
+      "generic.preview",
+      component: RuntimeBindingComponent,
+      description: "runtime bindings"
+    )
+
+    document = RecordingStudio::MCP_UI.package("generic.preview", data: {})
+    config = JSON.parse(document.html[%r{id="mcp-ui-config">(?<json>.*?)</script>}m, :json])
+    root = packaged_root(document.html)
+
+    assert_equal({}, config.fetch("data"))
+    assert_includes document.html, 'data-mcp-src-field="hero.image_url"'
+    assert_includes document.html, 'data-mcp-list-field="credits"'
+    assert_includes document.html, 'data-mcp-src-field="photo.url"'
+    assert_nil root.at_css("img[data-mcp-src-field='hero.image_url']")["src"]
+    refute_includes document.html, "https://cdn.example"
+  end
+
   def test_missing_identifier_raises
     assert_raises(RecordingStudio::MCP_UI::UnknownWidgetError) do
       RecordingStudio::MCP_UI.package("missing.widget", data: {})
