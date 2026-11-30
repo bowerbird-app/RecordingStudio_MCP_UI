@@ -8,7 +8,7 @@
   var displayModeListeners = [];
   var app = null;
   var displayMode = "inline";
-  var DISPLAY_MODES = { inline: true, fullscreen: true, pip: true };
+  var APP_DISPLAY_MODES = [ "inline", "fullscreen" ];
 
   function readConfig() {
     var node = document.getElementById("mcp-ui-config");
@@ -96,7 +96,7 @@
 
     var instance = new Sdk.App(
       { name: config.widgetId || "recording-studio-mcp-ui", version: config.version || "0.1.0" },
-      { availableDisplayModes: [ "inline", "fullscreen" ] }
+      { availableDisplayModes: APP_DISPLAY_MODES }
     );
     instance.ontoolresult = function (params) {
       applyHostToolResult(params);
@@ -149,7 +149,7 @@
   }
 
   function knownDisplayMode(value) {
-    return typeof value === "string" && DISPLAY_MODES[value] === true ? value : null;
+    return APP_DISPLAY_MODES.indexOf(value) !== -1 ? value : null;
   }
 
   function hostContext() {
@@ -162,8 +162,7 @@
     var context = hostContext();
     if (!context) return false;
     var modes = context.availableDisplayModes;
-    if (Array.isArray(modes)) return modes.indexOf(mode) !== -1;
-    return typeof context.displayMode === "string";
+    return Array.isArray(modes) && modes.indexOf(mode) !== -1;
   }
 
   function displayModeRoots() {
@@ -176,7 +175,7 @@
 
   function setDisplayModeClass(node, mode) {
     if (!node || !node.classList) return;
-    [ "inline", "fullscreen", "pip" ].forEach(function (name) {
+    APP_DISPLAY_MODES.forEach(function (name) {
       var className = "mcp-display-mode-" + name;
       if (name === mode) {
         if (typeof node.classList.add === "function") node.classList.add(className);

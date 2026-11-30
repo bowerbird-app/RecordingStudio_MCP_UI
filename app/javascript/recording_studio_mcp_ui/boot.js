@@ -41,22 +41,20 @@
     return "";
   }
 
-  function onLinkClick(event) {
+  function onWidgetClick(event) {
     var target = event && event.target;
     if (!target || typeof target.closest !== "function") return;
-    var node = target.closest("[data-mcp-link]");
-    if (!node || !root.mcpUI || typeof root.mcpUI.openLink !== "function") return;
-    if (event.preventDefault) event.preventDefault();
-    root.mcpUI.openLink(urlFromLinkNode(node)).catch(function () {
-      return null;
-    });
-  }
-
-  function onExpandClick(event) {
-    var target = event && event.target;
-    if (!target || typeof target.closest !== "function") return;
-    var node = target.closest("[data-mcp-expand]");
-    if (!node || !root.mcpUI || typeof root.mcpUI.requestDisplayMode !== "function") return;
+    var link = target.closest("[data-mcp-link]");
+    if (link) {
+      if (!root.mcpUI || typeof root.mcpUI.openLink !== "function") return;
+      if (event.preventDefault) event.preventDefault();
+      root.mcpUI.openLink(urlFromLinkNode(link)).catch(function () {
+        return null;
+      });
+      return;
+    }
+    var expand = target.closest("[data-mcp-expand]");
+    if (!expand || !root.mcpUI || typeof root.mcpUI.requestDisplayMode !== "function") return;
     if (event.preventDefault) event.preventDefault();
     root.mcpUI.requestDisplayMode("fullscreen").catch(function () {
       return null;
@@ -65,10 +63,7 @@
 
   function boot() {
     if (!root.mcpUI) return;
-    if (document.addEventListener) {
-      document.addEventListener("click", onLinkClick);
-      document.addEventListener("click", onExpandClick);
-    }
+    if (document.addEventListener) document.addEventListener("click", onWidgetClick);
     root.mcpUI.onData(function (data) {
       paint(data);
     });

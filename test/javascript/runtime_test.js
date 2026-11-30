@@ -1106,14 +1106,17 @@ test("a data-bound link updates after applyData", async () => {
   assert.equal(node.getAttribute("data-mcp-link"), null);
 });
 
-function expandControl() {
-  const attrs = { "data-mcp-expand": "" };
+function expandControl(extraAttrs) {
+  const attrs = Object.assign({ "data-mcp-expand": "" }, extraAttrs || {});
   const node = {
     tagName: "BUTTON",
     getAttribute(name) {
       return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
     },
     closest(selector) {
+      if (selector === "[data-mcp-link]" && Object.prototype.hasOwnProperty.call(attrs, "data-mcp-link")) {
+        return node;
+      }
       if (selector === "[data-mcp-expand]" && Object.prototype.hasOwnProperty.call(attrs, "data-mcp-expand")) {
         return node;
       }
@@ -1198,7 +1201,7 @@ test("requestDisplayMode ignores unknown modes without calling the host", async 
   });
   const ctx = loadEngine(windowLike, { boot: false });
   await ctx.mcpUI.start();
-  const result = await ctx.mcpUI.requestDisplayMode("theater");
+  const result = await ctx.mcpUI.requestDisplayMode("pip");
   assert.equal(result.mode, "inline");
   assert.equal(requested.length, 0);
 });
@@ -1282,6 +1285,102 @@ test("a click on data-mcp-expand stays inline when the host has no display modes
   dispatchClick(listeners, node);
   await flush();
 
+  assert.equal(requested.length, 0);
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+});
+
+test("requestDisplayMode is a no-op when the host sends displayMode without availableDisplayModes", async () => {
+  const requested = [];
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  attachMockHost(windowLike, {
+    hostContext: { displayMode: "inline" },
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  await ctx.mcpUI.start();
+  const result = await ctx.mcpUI.requestDisplayMode("fullscreen");
+  assert.equal(result.mode, "inline");
+  assert.equal(requested.length, 0);
+});
+
+test("requestDisplayMode stays on the current mode when the host returns a JSON-RPC error", async () => {
+  const requested = [];
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  attachMockHost(windowLike, {
+    hostContext: displayHost(),
+    requestDisplayModeError: { code: -32601, message: "Method not found" },
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  await ctx.mcpUI.start();
+  const result = await ctx.mcpUI.requestDisplayMode("fullscreen");
+  assert.equal(result.mode, "inline");
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+});
+
+test("onDisplayMode unsubscribe stops later notifications", async () => {
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  const parent = attachMockHost(windowLike, { hostContext: displayHost() });
+  const ctx = loadEngine(windowLike, { boot: false });
+  const modes = [];
+  const stop = ctx.mcpUI.onDisplayMode(function (mode) { modes.push(mode); });
+  await ctx.mcpUI.start();
+  parent.notify("ui/notifications/host-context-changed", { displayMode: "fullscreen" });
+  await flush();
+  stop();
+  parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
+  await flush();
+  assert.deepEqual(modes, ["fullscreen"]);
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+});
+
+test("host-context-changed without displayMode leaves the current mode", async () => {
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  const parent = attachMockHost(windowLike, { hostContext: displayHost() });
+  const ctx = loadEngine(windowLike, { boot: false });
+  const modes = [];
+  ctx.mcpUI.onDisplayMode(function (mode) { modes.push(mode); });
+  await ctx.mcpUI.start();
+  parent.notify("ui/notifications/host-context-changed", { theme: "dark" });
+  await flush();
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+  assert.deepEqual(modes, []);
+});
+
+test("a node with data-mcp-link and data-mcp-expand opens the link only", async () => {
+  const opened = [];
+  const requested = [];
+  const listeners = {};
+  const node = expandControl({ "data-mcp-link": "https://example.com/projects/1" });
+  const windowLike = windowStub(
+    { widgetId: "projects.preview", data: {} },
+    { listeners }
+  );
+  attachMockHost(windowLike, {
+    hostContext: displayHost(),
+    onOpenLink(params) {
+      opened.push(params);
+      return {};
+    },
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: true });
+  await flush();
+
+  const event = dispatchClick(listeners, node);
+  await flush();
+
+  assert.equal(event.prevented, true);
+  assert.deepEqual(opened.map((params) => params.url), ["https://example.com/projects/1"]);
   assert.equal(requested.length, 0);
   assert.equal(ctx.mcpUI.displayMode(), "inline");
 });

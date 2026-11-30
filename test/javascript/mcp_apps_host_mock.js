@@ -11,7 +11,7 @@ function initializeResult(params, extras) {
   };
 }
 
-function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, hostContext, hostCapabilities } = {}) {
+function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, requestDisplayModeError, hostContext, hostCapabilities } = {}) {
   const listeners = [];
   const parent = {
     postMessage(message) {
@@ -39,8 +39,12 @@ function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMo
           const opened = onOpenLink ? onOpenLink(message.params) : {};
           reply = { jsonrpc: "2.0", id: message.id, result: opened || {} };
         } else if (message.method === "ui/request-display-mode") {
-          const changed = onRequestDisplayMode ? onRequestDisplayMode(message.params) : { mode: message.params && message.params.mode };
-          reply = { jsonrpc: "2.0", id: message.id, result: changed || { mode: "inline" } };
+          if (requestDisplayModeError) {
+            reply = { jsonrpc: "2.0", id: message.id, error: requestDisplayModeError };
+          } else {
+            const changed = onRequestDisplayMode ? onRequestDisplayMode(message.params) : { mode: message.params && message.params.mode };
+            reply = { jsonrpc: "2.0", id: message.id, result: changed || { mode: "inline" } };
+          }
         }
         if (!reply) return;
         listeners.forEach((listener) => listener({ data: reply, source: parent }));

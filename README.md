@@ -95,7 +95,7 @@ Packaged documents define `window.mcpUI`:
 - `mcpUI.onData(listener)` — listener receives `(data, { dirty, dataChanged })`. `dataChanged` is true for `applyData`, `reset`, start, and accepted tool results. `markDirty` only flips `dirty`.
 - `mcpUI.execute(alias, payload)` — looks up the real tool name and calls `app.callServerTool`; rejects unknown aliases without sending; rejects with `No action transport` when no host is connected
 - `mcpUI.openLink(url)` calls `app.openLink({ url })`, the MCP Apps `ui/open-link` request. Pass an absolute `http:` or `https:` URL. The call sends the parsed URL. `javascript:`, `data:`, relative URLs, other schemes, and strings with surrounding whitespace or control characters reject with `URL must be an absolute http or https URL` before the request. When no host is connected, the call rejects with `No link transport`. When the host returns `isError`, the call rejects with `Host could not open the link`. The host may ask the user to confirm.
-- `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline`, `fullscreen`, or `pip`. The call always resolves with `{ mode }`. When the host does not advertise display modes, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
+- `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline` or `fullscreen`. The call always resolves with `{ mode }`. When the host does not list the mode in `availableDisplayModes`, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
 - `mcpUI.displayMode()` is the last applied host mode. `mcpUI.onDisplayMode(listener)` runs when that mode changes.
 
 Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget, and the result of `mcpUI.execute`, share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
@@ -108,7 +108,7 @@ A sandboxed widget cannot rely on `<a href>`. Mark the control and let boot forw
 - `<a data-mcp-link href="https://example.com/demos/1">` uses `href` when `data-mcp-link` is present and empty.
 - `data-mcp-link-field="url"` names a string field on the current widget data. Each data update copies that string into `data-mcp-link`. It does not write `href`.
 
-A click on `[data-mcp-link]` calls `preventDefault`, then `mcpUI.openLink`. A non-empty `data-mcp-link` wins over `href`. Put the record URL in the tool result. Escape other tool-result text in the component, and do not build HTML from the URL.
+A click on `[data-mcp-link]` calls `preventDefault`, then `mcpUI.openLink`. A non-empty `data-mcp-link` wins over `href`. Put the record URL in the tool result. Escape other tool-result text in the component, and do not build HTML from the URL. If a node has both `data-mcp-link` and `data-mcp-expand`, the click opens the link and does not request fullscreen.
 
 ### Expand to fullscreen
 
@@ -118,8 +118,9 @@ A compact widget can ask the host for a larger view. Mark the control and let bo
 - After start, and when the host sends `ui/notifications/host-context-changed`, the runtime writes `data-mcp-display-mode` and a `mcp-display-mode-*` class on `html` and `#mcp-ui-root`.
 - Listen for `mcp-display-mode` on `document`, or use `mcpUI.onDisplayMode`.
 - Show compact markup when the mode is `inline`, and the detail markup when it is `fullscreen`.
+- Collapse back with `mcpUI.requestDisplayMode("inline")`, or let the host close fullscreen with its own control.
 
-When the host does not implement display modes, the click does nothing and the widget stays inline. Do not detect hosts or add `_meta` keys.
+When the host does not list the mode in `availableDisplayModes`, the click does nothing and the widget stays inline. Do not detect hosts or add `_meta` keys.
 
 ## How Flatpack CSS and Stimulus get into widget HTML
 
