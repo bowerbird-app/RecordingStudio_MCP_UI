@@ -35,8 +35,22 @@ module RecordingStudio
       end
 
       def self.warn_missing_widget_script(path)
-        rails_logger&.warn("Recording Studio MCP UI widget script is missing: #{path}")
+        warn_missing("widget script", path)
       end
+
+      def self.warn_missing(label, path)
+        rails_logger&.warn("Recording Studio MCP UI #{label} is missing: #{path}")
+      end
+
+      def self.warn_missing_compiled_css(path)
+        seen = (@warned_missing_compiled_css ||= {})
+        key = path.to_s
+        return if seen[key]
+
+        seen[key] = true
+        warn_missing("compiled CSS", path)
+      end
+      private_class_method :warn_missing_compiled_css
 
       def self.rails_logger
         return unless defined?(Rails)
@@ -78,7 +92,10 @@ module RecordingStudio
           next if path.blank?
 
           file = Pathname.new(path)
-          next unless file.file?
+          unless file.file?
+            warn_missing_compiled_css(path)
+            next
+          end
 
           file.read
         end.join("\n").presence

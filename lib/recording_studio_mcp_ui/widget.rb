@@ -9,7 +9,8 @@ module RecordingStudio
       API_ACTION = /\A[a-z][a-z0-9_.]*\z/
       MIME_TYPE = "text/html;profile=mcp-app"
 
-      attr_reader :id, :component, :description, :mode, :version, :actions, :available_if
+      attr_reader :id, :component, :description, :mode, :version, :actions, :available_if,
+                  :resource_domains
 
       def initialize(**attributes)
         @id = attributes.fetch(:id).to_s
@@ -19,6 +20,7 @@ module RecordingStudio
         @version = (attributes[:version] || "1.0.0").to_s
         @actions = normalize_actions(attributes[:actions])
         @available_if = attributes[:available_if]
+        @resource_domains = Configuration.https_origins(attributes[:resource_domains])
         validate!
       end
 
@@ -49,12 +51,12 @@ module RecordingStudio
       end
 
       def same_contract?(other)
-        other.id == id &&
-          other.description == description &&
-          other.mode == mode &&
-          other.version == version &&
-          other.actions == actions &&
-          other.component_name == component_name
+        [
+          id, description, mode, version, actions, resource_domains, component_name
+        ] == [
+          other.id, other.description, other.mode, other.version, other.actions,
+          other.resource_domains, other.component_name
+        ]
       end
 
       def component_name

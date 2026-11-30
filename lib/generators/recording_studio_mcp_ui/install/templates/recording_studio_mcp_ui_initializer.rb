@@ -5,7 +5,9 @@ RecordingStudio::MCP_UI.configure do |config|
   # config.layout = RecordingStudio::DEFAULT_LAYOUT
 
   # Local CSS file(s) inlined after the gem's widget.css (and Flatpack CSS, when
-  # Flatpack is installed). Later files win. Missing paths are skipped. Never a URL.
+  # Flatpack is installed). Later files win. Missing paths log a warning and are
+  # skipped. Never a URL. Point this at a Tailwind build whose content globs
+  # scan every widget gem's components, or the packaged HTML will look unstyled.
   #
   # Widget tokens (override in host CSS):
   #   --mcp-ui-background      (page, default: transparent)
@@ -24,4 +26,16 @@ RecordingStudio::MCP_UI.configure do |config|
   # A missing file logs a warning and is skipped. Never a URL.
   #
   # config.widget_script_path = Rails.root.join("app/assets/builds/mcp_ui_widgets.js")
+  #
+  # Absolute https origins allowed in _meta.ui.csp.resourceDomains so MCP Apps
+  # hosts can load cover images. Default is []. No path, query, fragment,
+  # credentials, or wildcards (wildcards are rejected on purpose; narrower than
+  # the spec). The host also uses this list for script, style, and font sources.
+  # Packager::CSP in the HTML still blocks those. ActiveStorage redirect URLs
+  # need the app origin and the storage/CDN origin.
+  #
+  # config.resource_domains = [
+  #   "https://cdn.example.com",
+  #   "https://app.example.com"
+  # ]
 end

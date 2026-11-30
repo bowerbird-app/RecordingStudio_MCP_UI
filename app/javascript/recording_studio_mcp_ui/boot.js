@@ -64,10 +64,16 @@
     });
   }
 
+  function eachBound(scope, data, attr, write) {
+    collect(scope, attr).forEach(function (node) {
+      write(node, ownValue(data, node.getAttribute(attr)));
+    });
+  }
+
   function bindSrc(scope, data) {
-    collect(scope, "data-mcp-src-field").forEach(function (node) {
+    eachBound(scope, data, "data-mcp-src-field", function (node, value) {
       try {
-        var href = root.mcpUI.httpsUrl(ownValue(data, node.getAttribute("data-mcp-src-field")));
+        var href = root.mcpUI.httpsUrl(value);
         if (href) {
           if (node.setAttribute) node.setAttribute("src", href);
           else node.src = href;
@@ -82,10 +88,17 @@
     });
   }
 
+  function bindAlt(scope, data) {
+    eachBound(scope, data, "data-mcp-alt-field", function (node, value) {
+      if (typeof value === "string" && node.setAttribute) node.setAttribute("alt", value);
+    });
+  }
+
   function bindSubtree(root, data) {
     bindText(root, data);
     bindLinks(root, data);
     bindSrc(root, data);
+    bindAlt(root, data);
   }
 
   function clearGenerated(template) {
