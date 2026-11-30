@@ -42,6 +42,16 @@ module RecordingStudio
         rails_logger&.warn("Recording Studio MCP UI #{label} is missing: #{path}")
       end
 
+      def self.warn_missing_compiled_css(path)
+        seen = (@warned_missing_compiled_css ||= {})
+        key = path.to_s
+        return if seen[key]
+
+        seen[key] = true
+        warn_missing("compiled CSS", path)
+      end
+      private_class_method :warn_missing_compiled_css
+
       def self.rails_logger
         return unless defined?(Rails)
 
@@ -83,7 +93,7 @@ module RecordingStudio
 
           file = Pathname.new(path)
           unless file.file?
-            warn_missing("compiled CSS", path)
+            warn_missing_compiled_css(path)
             next
           end
 

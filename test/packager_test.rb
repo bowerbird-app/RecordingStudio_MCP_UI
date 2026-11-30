@@ -296,12 +296,15 @@ class PackagerTest < Minitest::Test
 
     document = Rails.stub(:logger, logger) do
       RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+      RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
     end
 
     assert_includes document.html, "mcp-ui-body"
     assert_includes document.html, "--mcp-ui-background: transparent"
     refute_includes document.html, "recording-studio-mcp-ui-missing"
-    assert_includes warnings, "Recording Studio MCP UI compiled CSS is missing: #{missing}"
+    missing_warning = "Recording Studio MCP UI compiled CSS is missing: #{missing}"
+    matches = warnings.select { |message| message == missing_warning }
+    assert_equal 1, matches.size
     refute(warnings.any? { |message| message.include?("widget script") })
   end
 

@@ -29,8 +29,10 @@ RecordingStudio::MCP_UI.configure do |config|
   #
   # Absolute https origins allowed in _meta.ui.csp.resourceDomains so MCP Apps
   # hosts can load cover images. Default is []. No path, query, fragment,
-  # credentials, or wildcards. ActiveStorage redirect URLs need the app origin
-  # and the storage/CDN origin.
+  # credentials, or wildcards (wildcards are rejected on purpose; narrower than
+  # the spec). The host also uses this list for script, style, and font sources.
+  # Packager::CSP in the HTML still blocks those. ActiveStorage redirect URLs
+  # need the app origin and the storage/CDN origin.
   #
   # config.resource_domains = [
   #   "https://cdn.example.com",

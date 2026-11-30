@@ -10,13 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.8.5] - 2026-11-30
 
 ### Added
-- Host `RecordingStudio::MCP_UI.configure { |c| c.resource_domains = ["https://cdn.example.com"] }` fills `_meta.ui.csp.resourceDomains` on `document.to_mcp_resource`. Default remains `[]`. Each value must be an absolute `https:` origin (scheme, host, optional port). Paths, queries, fragments, credentials, wildcards, `http:`, relative values, and non-strings are dropped with a warning. The list is de-duplicated.
+- Host `RecordingStudio::MCP_UI.configure { |c| c.resource_domains = ["https://cdn.example.com"] }` fills `_meta.ui.csp.resourceDomains` on `document.to_mcp_resource`. Default remains `[]`. Each value must be an absolute `https:` origin (scheme, LDH hostname or IPv4/IPv6, optional port 1–65535). Paths, queries, fragments, credentials, wildcards, `http:`, relative values, non-strings, and out-of-range ports are dropped with a warning. Hosts are downcased and `:443` is dropped before de-duplication. The cleaned list is frozen.
 - Optional `resource_domains:` on `RecordingStudio::MCP_UI.register` merges with the host list. Lookup metadata is unchanged.
-- A configured `compiled_css_path` that is missing logs a warning (same helper as a missing widget script) and is still skipped.
+- A configured `compiled_css_path` that is missing logs a warning once per path (same helper as a missing widget script) and is still skipped.
 - `data-mcp-alt-field` on an `<img>` copies a string from widget data into `alt` with `setAttribute` after start and on each data update. Nested paths and list-item clones use the same `ownValue` paint path as `data-mcp-src-field`. Missing and non-string values leave the server-rendered `alt` alone.
 
 ### Upgrade notes
-- Default `_meta.ui.csp` is unchanged (`resourceDomains` `[]`). Hosts that show remote images in MCP Apps (ChatGPT and others) must set `resource_domains` to those image origins. ActiveStorage redirect URLs need the app origin and the storage or CDN origin.
+- Default `_meta.ui.csp` is unchanged (`resourceDomains` `[]`). Hosts that show remote images in MCP Apps (ChatGPT and others) must set `resource_domains` to those image origins. ActiveStorage redirect URLs need the app origin and the storage or CDN origin. The host also applies that list to script, style, and font sources; in-document `Packager::CSP` still blocks those. Wildcards are rejected on purpose.
 - Point `compiled_css_path` at a Tailwind build whose content globs scan every widget gem's components. That path is required for FlatPack-styled widgets. A wrong path now warns instead of failing silently.
 - In-document `Packager::CSP` is unchanged (`img-src data: https:`). MCP Apps hosts apply iframe CSP from `_meta.ui.csp.resourceDomains`, not from that HTML meta tag. `connectDomains`, `frameDomains`, and `baseUriDomains` stay `[]`.
 

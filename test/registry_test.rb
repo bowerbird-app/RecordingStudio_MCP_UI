@@ -96,6 +96,14 @@ class RegistryTest < Minitest::Test
   end
 
   def test_resource_domains_are_part_of_the_reload_contract
+    widget = RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: PreviewComponent,
+      resource_domains: ["https://CDN.example.com:443"]
+    )
+    assert_equal ["https://cdn.example.com"], widget.resource_domains
+    assert_raises(FrozenError) { widget.resource_domains << "http://evil.example" }
+
     RecordingStudio::MCP_UI.register(
       "projects.preview",
       component: PreviewComponent,
