@@ -93,6 +93,12 @@ MCP obtains the HTML from MCP UI in-process. Do not HTTP-proxy through Recording
 
 MIME type: `text/html;profile=mcp-app`.
 
+`document.to_mcp_resource` already sets `_meta.ui.csp` using the standard MCP Apps keys. `resourceDomains` comes from `RecordingStudio::MCP_UI.configure { |c| c.resource_domains = [...] }` plus optional `resource_domains:` on `register`. Default is `[]`. Each entry must be an absolute `https:` origin (scheme, host, optional port). Invalid values are dropped with a warning. `connectDomains`, `frameDomains`, and `baseUriDomains` stay `[]`. Pass those `_meta` keys through on `resources/read`. Do not add host-specific or ChatGPT keys.
+
+Hosts must set `compiled_css_path` to a Tailwind build whose content globs include every widget gem's components. That path is required for FlatPack-styled widgets: inlined FlatPack `variables.css` is tokens, not the utility classes. A missing path logs a warning and is skipped, which produces an unstyled widget. Cover images from ActiveStorage need the app origin and the storage or CDN origin in `resource_domains`.
+
+The packaged HTML still includes `Packager::CSP` (`img-src data: https:`). That in-document policy is unchanged. MCP Apps hosts that sandbox the iframe use `_meta.ui.csp.resourceDomains`, not the HTML meta tag.
+
 The packaged document already includes the widget's alias-to-tool-name map. Widget JS calls `mcpUI.execute("save", payload)`. The runtime looks up `save` and calls `app.callServerTool({ name: "presskits.update", arguments })`. That is an ordinary MCP `tools/call`. The server's normal tool authorization applies. MCP does not resolve action aliases and does not wire `action_executor` or `visibility_checker`.
 
 A tool result that opens or updates a widget uses this shape in `structuredContent`:
@@ -102,7 +108,7 @@ A tool result that opens or updates a widget uses this shape in `structuredConte
 
 The view unwraps `data` when present and treats `contextUpdate` as the optional model-context string (camelCase, not `context_update`). Editor fields re-bind from that record only when data changes, not when the form is marked dirty.
 
-A packaged widget may ship empty `data` and bind the record at runtime. `data-mcp-text`, `data-mcp-link-field`, and `data-mcp-src-field` take a dotted field path. `data-mcp-src-field` on `<img>` writes `src` only for absolute `https:` URLs. `<template data-mcp-list-field>` clones once per array item. Text uses `textContent`. This gem does not include press-kit screens.
+A packaged widget may ship empty `data` and bind the record at runtime. `data-mcp-text`, `data-mcp-link-field`, `data-mcp-src-field`, and `data-mcp-alt-field` take a dotted field path. `data-mcp-src-field` on `<img>` writes `src` only for absolute `https:` URLs. `data-mcp-alt-field` writes `alt` with `setAttribute` only when the value is a string. `<template data-mcp-list-field>` clones once per array item. Text uses `textContent`. This gem does not include press-kit screens.
 
 ### 3. Visibility
 

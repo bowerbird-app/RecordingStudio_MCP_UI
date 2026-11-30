@@ -92,5 +92,23 @@ class RegistryTest < Minitest::Test
     assert_equal "ui://projects/editor", widget.resource_uri
     refute_includes widget.metadata.inspect, "secret"
     assert_equal({ "save" => "projects.update" }, widget.metadata[:actions])
+    refute widget.metadata.key?(:resource_domains)
+  end
+
+  def test_resource_domains_are_part_of_the_reload_contract
+    RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: PreviewComponent,
+      resource_domains: ["https://cdn.example.com"]
+    )
+
+    error = assert_raises(RecordingStudio::MCP_UI::DuplicateWidgetError) do
+      RecordingStudio::MCP_UI.register(
+        "projects.preview",
+        component: PreviewComponent,
+        resource_domains: ["https://images.example.com"]
+      )
+    end
+    assert_match(/already registered/, error.message)
   end
 end

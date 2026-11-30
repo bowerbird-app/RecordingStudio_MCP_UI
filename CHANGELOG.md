@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-11-30
+
+### Added
+- Host `RecordingStudio::MCP_UI.configure { |c| c.resource_domains = ["https://cdn.example.com"] }` fills `_meta.ui.csp.resourceDomains` on `document.to_mcp_resource`. Default remains `[]`. Each value must be an absolute `https:` origin (scheme, host, optional port). Paths, queries, fragments, credentials, wildcards, `http:`, relative values, and non-strings are dropped with a warning. The list is de-duplicated.
+- Optional `resource_domains:` on `RecordingStudio::MCP_UI.register` merges with the host list. Lookup metadata is unchanged.
+- A configured `compiled_css_path` that is missing logs a warning (same helper as a missing widget script) and is still skipped.
+- `data-mcp-alt-field` on an `<img>` copies a string from widget data into `alt` with `setAttribute` after start and on each data update. Nested paths and list-item clones use the same `ownValue` paint path as `data-mcp-src-field`. Missing and non-string values leave the server-rendered `alt` alone.
+
+### Upgrade notes
+- Default `_meta.ui.csp` is unchanged (`resourceDomains` `[]`). Hosts that show remote images in MCP Apps (ChatGPT and others) must set `resource_domains` to those image origins. ActiveStorage redirect URLs need the app origin and the storage or CDN origin.
+- Point `compiled_css_path` at a Tailwind build whose content globs scan every widget gem's components. That path is required for FlatPack-styled widgets. A wrong path now warns instead of failing silently.
+- In-document `Packager::CSP` is unchanged (`img-src data: https:`). MCP Apps hosts apply iframe CSP from `_meta.ui.csp.resourceDomains`, not from that HTML meta tag. `connectDomains`, `frameDomains`, and `baseUriDomains` stay `[]`.
+
 ## [0.8.4] - 2026-11-30
 
 ### Added
@@ -207,7 +220,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.4...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.5...HEAD
+[0.8.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.0...v0.8.2

@@ -190,10 +190,12 @@ function flush() {
     .then(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
-function img(field, src) {
+function img(field, src, altField, alt) {
   const node = createElement("img");
   node.setAttribute("data-mcp-src-field", field);
+  if (altField) node.setAttribute("data-mcp-alt-field", altField);
   if (src != null) node.setAttribute("src", src);
+  if (alt != null) node.setAttribute("alt", alt);
   return node;
 }
 
@@ -209,7 +211,7 @@ function creditTemplate() {
   template.setAttribute("data-mcp-list-field", "credits");
   const item = createElement("li");
   const name = textNode("name", "");
-  const photo = img("photo.url");
+  const photo = img("photo.url", null, "photo.alt", "placeholder");
   item.appendChild(name);
   item.appendChild(photo);
   template.content.appendChild(item);
@@ -238,8 +240,8 @@ test("packages empty image and list placeholders then fills them from applyData"
   ctx.mcpUI.applyData({
     hero: { title: "Night Studio", image_url: "https://cdn.example/hero.png" },
     credits: [
-      { name: "Ada", photo: { url: "https://cdn.example/ada.png" } },
-      { name: "Bo", photo: { url: "https://cdn.example/bo.png" } }
+      { name: "Ada", photo: { url: "https://cdn.example/ada.png", alt: "Ada" } },
+      { name: "Bo", photo: { url: "https://cdn.example/bo.png", alt: "Bo" } }
     ]
   });
 
@@ -251,6 +253,8 @@ test("packages empty image and list placeholders then fills them from applyData"
   assert.equal(items[1].querySelectorAll("[data-mcp-text]")[0].textContent, "Bo");
   assert.equal(items[0].querySelectorAll("[data-mcp-src-field]")[0].getAttribute("src"), "https://cdn.example/ada.png");
   assert.equal(items[1].querySelectorAll("[data-mcp-src-field]")[0].getAttribute("src"), "https://cdn.example/bo.png");
+  assert.equal(items[0].querySelectorAll("[data-mcp-alt-field]")[0].getAttribute("alt"), "Ada");
+  assert.equal(items[1].querySelectorAll("[data-mcp-alt-field]")[0].getAttribute("alt"), "Bo");
 });
 
 test("data-mcp-src-field accepts only absolute https URLs and never throws", async () => {
@@ -416,6 +420,44 @@ test("blocked path keys and a second paint do not leak or double clones", async 
   assert.equal(protoTitle.textContent, "safe");
   assert.equal(ctorTitle.textContent, "safe");
   assert.equal(list.children.filter((child) => child.getAttribute("data-mcp-list-item") != null).length, 2);
+});
+
+test("data-mcp-alt-field sets alt from strings and leaves other values alone", async () => {
+  const cover = img("hero.image_url", null, "hero.alt", "server");
+  const nested = img("hero.kicker.image_url", null, "hero.kicker.alt", "nested-server");
+  const windowLike = bindingWindow({ widgetId: "generic.preview", data: {} }, [cover, nested]);
+  const ctx = loadEngine(windowLike);
+  await flush();
+
+  assert.equal(cover.getAttribute("alt"), "server");
+  ctx.mcpUI.applyData({ hero: { image_url: "https://cdn.example/hero.png", alt: "Cover" } });
+  assert.equal(cover.getAttribute("alt"), "Cover");
+
+  ctx.mcpUI.applyData({
+    hero: { kicker: { image_url: "https://cdn.example/live.png", alt: "Live set" } }
+  });
+  assert.equal(nested.getAttribute("alt"), "Live set");
+
+  const payload = { hero: { image_url: "https://cdn.example/hero.png", alt: "<img onerror=\"alert(1)\">" } };
+  ctx.mcpUI.applyData(payload);
+  assert.equal(cover.getAttribute("alt"), "<img onerror=\"alert(1)\">");
+  assert.equal(cover.innerHTML, undefined);
+  ctx.mcpUI.applyData(payload);
+  assert.equal(cover.getAttribute("alt"), "<img onerror=\"alert(1)\">");
+
+  [
+    12,
+    null,
+    ["alt"],
+    { text: "nope" }
+  ].forEach((value) => {
+    cover.setAttribute("alt", "keep");
+    ctx.mcpUI.applyData({ hero: { image_url: "https://cdn.example/hero.png", alt: value } });
+    assert.equal(cover.getAttribute("alt"), "keep", String(value));
+  });
+
+  ctx.mcpUI.applyData({ hero: { image_url: "https://cdn.example/hero.png" } });
+  assert.equal(cover.getAttribute("alt"), "keep");
 });
 
 test("string arrays clone empty rows and a multi-root template renders nothing", async () => {

@@ -39,7 +39,9 @@ module RecordingStudio
       def default_csp
         {
           connectDomains: [],
-          resourceDomains: [],
+          resourceDomains: (
+            RecordingStudio::MCP_UI.configuration.resource_domains + widget.resource_domains
+          ).uniq,
           frameDomains: [],
           baseUriDomains: []
         }

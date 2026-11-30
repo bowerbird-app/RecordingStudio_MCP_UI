@@ -21,10 +21,12 @@ class PackagerTest < Minitest::Test
     RecordingStudio::MCP_UI.reset_registry!
     RecordingStudio::MCP_UI.register("projects.preview", component: UnsafeComponent, description: "card")
     @original_compiled_css_path = RecordingStudio::MCP_UI.configuration.compiled_css_path
+    @original_resource_domains = RecordingStudio::MCP_UI.configuration.resource_domains
   end
 
   def teardown
     RecordingStudio::MCP_UI.configuration.compiled_css_path = @original_compiled_css_path
+    RecordingStudio::MCP_UI.configuration.resource_domains = @original_resource_domains
     RecordingStudio::MCP_UI.reset_registry!
   end
 
@@ -59,6 +61,44 @@ class PackagerTest < Minitest::Test
     refute_includes document.html, "<script>alert(1)</script>"
     assert_includes document.html, "&lt;script&gt;alert(1)&lt;/script&gt;"
     assert_equal "text/html;profile=mcp-app", document.to_mcp_resource[:mimeType]
+    assert_equal(
+      { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] },
+      document.to_mcp_resource[:_meta][:ui][:csp]
+    )
+  end
+
+  def test_to_mcp_resource_emits_configured_resource_domains
+    RecordingStudio::MCP_UI.configuration.resource_domains = [
+      "https://cdn.example.com",
+      "https://cdn.example.com",
+      "http://insecure.example.com"
+    ]
+
+    document = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+    csp = document.to_mcp_resource[:_meta][:ui][:csp]
+
+    assert_equal ["https://cdn.example.com"], csp[:resourceDomains]
+    assert_equal [], csp[:connectDomains]
+    assert_equal [], csp[:frameDomains]
+    assert_equal [], csp[:baseUriDomains]
+  end
+
+  def test_to_mcp_resource_merges_widget_resource_domains
+    RecordingStudio::MCP_UI.reset_registry!
+    RecordingStudio::MCP_UI.configuration.resource_domains = ["https://cdn.example.com"]
+    RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: UnsafeComponent,
+      description: "card",
+      resource_domains: ["https://images.example.com", "https://cdn.example.com"]
+    )
+
+    document = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+
+    assert_equal(
+      ["https://cdn.example.com", "https://images.example.com"],
+      document.to_mcp_resource[:_meta][:ui][:csp][:resourceDomains]
+    )
   end
 
   def test_package_includes_alias_to_tool_name_map
@@ -103,12 +143,12 @@ class PackagerTest < Minitest::Test
     def call
       <<~HTML.html_safe
         <p data-mcp-text="hero.title"></p>
-        <img data-mcp-src-field="hero.image_url" alt="">
+        <img data-mcp-src-field="hero.image_url" data-mcp-alt-field="hero.alt" alt="">
         <ul>
           <template data-mcp-list-field="credits">
             <li>
               <span data-mcp-text="name"></span>
-              <img data-mcp-src-field="photo.url" alt="">
+              <img data-mcp-src-field="photo.url" data-mcp-alt-field="photo.alt" alt="">
             </li>
           </template>
         </ul>
@@ -129,8 +169,10 @@ class PackagerTest < Minitest::Test
 
     assert_equal({}, config.fetch("data"))
     assert_includes document.html, 'data-mcp-src-field="hero.image_url"'
+    assert_includes document.html, 'data-mcp-alt-field="hero.alt"'
     assert_includes document.html, 'data-mcp-list-field="credits"'
     assert_includes document.html, 'data-mcp-src-field="photo.url"'
+    assert_includes document.html, 'data-mcp-alt-field="photo.alt"'
     assert_nil root.at_css("img[data-mcp-src-field='hero.image_url']")["src"]
     refute_includes document.html, "https://cdn.example"
   end
@@ -242,17 +284,44 @@ class PackagerTest < Minitest::Test
   end
 
   def test_package_skips_missing_and_blank_host_css_paths
+    missing = "/tmp/recording-studio-mcp-ui-missing-#{Process.pid}.css"
     RecordingStudio::MCP_UI.configuration.compiled_css_path = [
       nil,
       "",
-      "/tmp/recording-studio-mcp-ui-missing-#{Process.pid}.css"
+      missing
     ]
+    warnings = []
+    logger = Object.new
+    logger.define_singleton_method(:warn) { |message| warnings << message }
 
-    document = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+    document = Rails.stub(:logger, logger) do
+      RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+    end
 
     assert_includes document.html, "mcp-ui-body"
     assert_includes document.html, "--mcp-ui-background: transparent"
     refute_includes document.html, "recording-studio-mcp-ui-missing"
+    assert_includes warnings, "Recording Studio MCP UI compiled CSS is missing: #{missing}"
+    refute(warnings.any? { |message| message.include?("widget script") })
+  end
+
+  def test_package_warns_on_missing_css_and_inlines_present_files
+    Dir.mktmpdir do |dir|
+      present = File.join(dir, "present.css")
+      missing = File.join(dir, "missing.css")
+      File.write(present, ".mcp-ui-host-present { color: green; }")
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = [missing, present]
+      warnings = []
+      logger = Object.new
+      logger.define_singleton_method(:warn) { |message| warnings << message }
+
+      document = Rails.stub(:logger, logger) do
+        RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+      end
+
+      assert_includes document.html, ".mcp-ui-host-present { color: green; }"
+      assert_includes warnings, "Recording Studio MCP UI compiled CSS is missing: #{missing}"
+    end
   end
 
   private

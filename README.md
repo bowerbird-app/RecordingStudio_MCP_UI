@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.8.4"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.8.5"
 ```
 
 ```bash
@@ -40,7 +40,8 @@ RecordingStudio::MCP_UI.register(
   component: Presskits::PreviewComponent,
   description: "Displays a press kit",
   mode: :read,
-  version: "1.0.0"
+  version: "1.0.0",
+  resource_domains: ["https://cdn.example.com"]
 )
 
 RecordingStudio::MCP_UI.register(
@@ -98,7 +99,7 @@ Packaged documents define `window.mcpUI`:
 - `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline` or `fullscreen`. The call always resolves with `{ mode }`. When the host does not list the mode in `availableDisplayModes`, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
 - `mcpUI.displayMode()` is the last applied host mode. `mcpUI.onDisplayMode(listener)` runs when that mode changes.
 
-Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget, and the result of `mcpUI.execute`, share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, and `data-mcp-list-field` on a `<template>` clones one copy per array item. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
+Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget, and the result of `mcpUI.execute`, share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, `data-mcp-alt-field` copies a string into `img alt`, and `data-mcp-list-field` on a `<template>` clones one copy per array item. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
 
 ### Open a link
 
@@ -126,19 +127,21 @@ When the host does not list the mode in `availableDisplayModes`, the click does 
 
 Mark an `<img>` with `data-mcp-src-field="hero.image_url"`. Each data update copies that field into `src` when it is an absolute `https:` URL. `http:`, `javascript:`, `data:`, `blob:`, relative, protocol-relative (`//…`), malformed, whitespace-padded, credentialed (`user:pw@host`), and non-string values clear `src`. The binder does not throw.
 
+Mark the same image with `data-mcp-alt-field="hero.alt"` to copy a string into `alt` with `setAttribute`. Nested paths use dots. Missing and non-string values leave the server-rendered `alt` alone. Markup in the string stays literal text.
+
 Package the widget with empty `data` and an empty `src`. The tool result fills the image at runtime.
 
 ### Repeat a list template
 
-Put the row markup in a `<template data-mcp-list-field="credits">`. Each array item becomes one clone after the template. Bindings inside the clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-link-field`) read that item, including dotted paths. Text is assigned with `textContent`. Images use the https-only rule. Missing, empty, and non-array values leave no copies. A later data update replaces the generated copies. A multi-root `<template>` renders nothing. Arrays of plain strings give empty clones. Nested lists are not supported.
+Put the row markup in a `<template data-mcp-list-field="credits">`. Each array item becomes one clone after the template. Bindings inside the clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-alt-field`, `data-mcp-link-field`) read that item, including dotted paths. Text is assigned with `textContent`. Images use the https-only rule. Missing, empty, and non-array values leave no copies. A later data update replaces the generated copies. A multi-root `<template>` renders nothing. Arrays of plain strings give empty clones. Nested lists are not supported.
 
 ## How Flatpack CSS and Stimulus get into widget HTML
 
 `RecordingStudio::MCP_UI::Packager` inlines:
 
 1. `app/assets/stylesheets/recording_studio_mcp_ui/widget.css`
-2. FlatPack `variables.css` and `application.css` from `FlatPack::Engine` when that gem is installed
-3. Optional host CSS from `configuration.compiled_css_path` — one local path or an array of local paths, in order (dummy uses Tailwind then `app/assets/stylesheets/mcp_ui_widget.css`)
+2. FlatPack `variables.css` and `application.css` from `FlatPack::Engine` when that gem is installed. `application.css` `@import`s do not load in the iframe. Keep `compiled_css_path` pointed at a Tailwind build that scans widget gem components — that is the FlatPack-styled widget stylesheet.
+3. Host CSS from `configuration.compiled_css_path` — one local path or an array of local paths, in order (dummy uses Tailwind then `app/assets/stylesheets/mcp_ui_widget.css`). Required for FlatPack utility classes.
 4. The official SDK IIFE (`vendor/ext-apps.iife.js`)
 5. The host's prebuilt widget script from `configuration.widget_script_path`, when that file exists
 6. `runtime.js`, `controllers/editor_controller.js`, and `boot.js`
@@ -230,10 +233,11 @@ Override tokens (or any widget rule) in the host stylesheet:
 RecordingStudio::MCP_UI.configure do |config|
   config.compiled_css_path = Rails.root.join("app/assets/stylesheets/mcp_ui_widget.css")
   config.widget_script_path = Rails.root.join("app/assets/builds/mcp_ui_widgets.js")
+  config.resource_domains = ["https://cdn.example.com"]
 end
 ```
 
-Later files win. To keep a compiled app stylesheet and still tweak the widget, pass both:
+`compiled_css_path` is required for FlatPack-styled widgets. Point it at a Tailwind build whose content globs scan every widget gem's ViewComponents. Inlined FlatPack `variables.css` supplies tokens; Tailwind utilities still come from that host build. Missing files log a warning and are skipped. Later files win. To keep a compiled app stylesheet and still tweak the widget, pass both:
 
 ```ruby
 config.compiled_css_path = [
@@ -241,6 +245,12 @@ config.compiled_css_path = [
   Rails.root.join("app/assets/stylesheets/mcp_ui_widget.css")
 ]
 ```
+
+MCP Apps hosts build the iframe CSP from `_meta.ui.csp.resourceDomains`. Default is `[]`, which blocks remote images. Set `resource_domains` to absolute `https:` origins (scheme, host, optional port only). `http:`, paths, queries, fragments, credentials, and wildcards are dropped with a warning. ActiveStorage redirect URLs need both the app origin and the storage or CDN origin.
+
+A widget can add origins with `resource_domains:` on `register`. They merge with the host list, de-duplicated. Lookup metadata does not include them.
+
+`connectDomains`, `frameDomains`, and `baseUriDomains` stay `[]`. The in-document `Content-Security-Policy` (`Packager::CSP`) still allows `img-src data: https:` and is unchanged: that policy is inside the HTML. ChatGPT and other MCP Apps hosts enforce the `_meta` list on the iframe.
 
 ## Internationalization
 
@@ -253,7 +263,7 @@ The gem ships English only under `recording_studio.mcp_ui.editor.*` in `config/l
 - Validation and authorization failures return structured errors. Successful saves replace widget data.
 - If the API supplies a revision, a stale save returns a conflict instead of overwriting.
 - Packaged HTML strips keys matching token/secret/password/authorization/api_key/credential.
-- CSP defaults to no network, no frames, inline script/style only. Opening a link does not change CSP. The host opens it.
+- CSP defaults to no network, no frames, inline script/style only. Opening a link does not change CSP. The host opens it. Remote images need `resource_domains` in `_meta.ui.csp.resourceDomains`.
 - Treat tool-result data as untrusted. Escape it in components. `mcpUI.openLink` allows only absolute `http:` and `https:` URLs.
 
 ## Dummy app

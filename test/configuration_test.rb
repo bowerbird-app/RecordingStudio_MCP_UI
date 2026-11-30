@@ -38,6 +38,59 @@ class ConfigurationTest < Minitest::Test
     assert_nil @configuration.to_h.fetch(:widget_script_path)
   end
 
+  def test_resource_domains_default_to_empty
+    assert_equal [], @configuration.resource_domains
+    assert_equal [], @configuration.to_h.fetch(:resource_domains)
+  end
+
+  def test_resource_domains_keep_https_origins_and_dedupe
+    @configuration.resource_domains = [
+      "https://cdn.example.com",
+      "https://cdn.example.com:8443",
+      "https://cdn.example.com"
+    ]
+
+    assert_equal(
+      ["https://cdn.example.com", "https://cdn.example.com:8443"],
+      @configuration.resource_domains
+    )
+  end
+
+  def test_resource_domains_drop_invalid_entries
+    warnings = []
+    logger = Object.new
+    logger.define_singleton_method(:warn) { |message| warnings << message }
+
+    Rails.stub(:logger, logger) do
+      @configuration.resource_domains = [
+        "https://cdn.example.com",
+        "http://cdn.example.com",
+        "https://cdn.example.com/covers",
+        "https://cdn.example.com?x=1",
+        "https://cdn.example.com#frag",
+        "https://user:pass@cdn.example.com",
+        "https://*.example.com",
+        "cdn.example.com",
+        "/relative",
+        123,
+        " https://cdn.example.com",
+        "https://cdn.example.com ",
+        "https://cdn.example.com:443 "
+      ]
+    end
+
+    assert_equal ["https://cdn.example.com"], @configuration.resource_domains
+    assert(warnings.any? { |message| message.include?("http://cdn.example.com") })
+    assert(warnings.any? { |message| message.include?("credentials are not allowed") })
+    refute(warnings.any? { |message| message.include?("user:pass") })
+  end
+
+  def test_merge_sets_resource_domains
+    @configuration.merge!(resource_domains: ["https://cdn.example.com"])
+
+    assert_equal ["https://cdn.example.com"], @configuration.to_h.fetch(:resource_domains)
+  end
+
   def test_layout_defaults_to_nil
     assert_nil @configuration.layout
   end
