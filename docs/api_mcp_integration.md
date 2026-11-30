@@ -108,7 +108,7 @@ A tool result that opens or updates a widget uses this shape in `structuredConte
 
 The view unwraps `data` when present and treats `contextUpdate` as the optional model-context string (camelCase, not `context_update`). Editor fields re-bind from that record only when data changes, not when the form is marked dirty.
 
-A packaged widget may ship empty `data` and bind the record at runtime. `data-mcp-text`, `data-mcp-link-field`, `data-mcp-src-field`, and `data-mcp-alt-field` take a dotted field path. `data-mcp-src-field` on `<img>` writes `src` only for absolute `https:` URLs. `data-mcp-alt-field` writes `alt` with `setAttribute` only when the value is a string. `<template data-mcp-list-field>` clones once per array item. Text uses `textContent`. This gem does not include press-kit screens.
+A packaged widget may ship empty `data` and bind the record at runtime. `data-mcp-text`, `data-mcp-link-field`, `data-mcp-src-field`, `data-mcp-alt-field`, and `data-mcp-html-field` take a dotted field path. `data-mcp-src-field` on `<img>` writes `src` only for absolute `https:` URLs. `data-mcp-alt-field` writes `alt` with `setAttribute` only when the value is a string. `data-mcp-html-field` copies allowlisted rich text (`p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`, `h2`, `h3`, `h4`, `blockquote`). On `a`, only an absolute `https:` `href` is kept, and a kept href also gets empty `data-mcp-link`. Parse is inert (`DOMParser` or `<template>`). The live node is filled from copied nodes, not `innerHTML`. `<template data-mcp-list-field>` clones once per array item. Nested templates bind relative to the current item. Text uses `textContent`. This gem does not include press-kit screens.
 
 ### 3. Visibility
 

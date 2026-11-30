@@ -218,7 +218,7 @@ GIT
 PATH
   remote: ../..
   specs:
-    recording_studio_mcp_ui (0.8.5)
+    recording_studio_mcp_ui (0.8.6)
       rails (~> 8.1.0)
       recording_studio (>= 7.0, < 8.0)
       view_component (>= 3.0)
@@ -690,10 +690,10 @@ GEM
       actionview (>= 8.0.0)
       bindex (>= 0.4.0)
       railties (>= 8.0.0)
-    websocket-driver (0.8.2)
+    websocket-driver (0.9.1)
       base64
-      websocket-extensions (>= 0.1.0)
-    websocket-extensions (0.1.5)
+      websocket-extensions (>= 0.2.0)
+    websocket-extensions (0.3.0)
     zeitwerk (2.8.3)
 
 PLATFORMS
@@ -896,7 +896,7 @@ CHECKSUMS
   recording_studio_icons (0.4.1)
   recording_studio_logs (0.8.1)
   recording_studio_mcp (0.37.1)
-  recording_studio_mcp_ui (0.8.5)
+  recording_studio_mcp_ui (0.8.6)
   recording_studio_metrics (0.9.1)
   recording_studio_moveable (6.0.1)
   recording_studio_oauth (0.25.0)
@@ -951,8 +951,8 @@ CHECKSUMS
   view_component (4.23.0) sha256=2bcb6fe6251edaec534d4aefc5f735096a8393c3b9b627f6de59fbc859858a01
   warden (1.2.9) sha256=46684f885d35a69dbb883deabf85a222c8e427a957804719e143005df7a1efd0
   web-console (4.3.0) sha256=e13b71301cdfc2093f155b5aa3a622db80b4672d1f2f713119cc7ec7ac6a6da4
-  websocket-driver (0.8.2) sha256=97c556b019bf3410b4961002ac501621e9322d3f8a7bc02161a09301cc4c4146
-  websocket-extensions (0.1.5) sha256=1c6ba63092cda343eb53fc657110c71c754c56484aad42578495227d717a8241
+  websocket-driver (0.9.1) sha256=8b6c5c0834f77f53b86d486cc761c99d60df807a8264267ea52fca0da660bb1e
+  websocket-extensions (0.3.0) sha256=1492aabd79218294b564e67e9ee6a90abdac1a2981d35a49848bbc39754f0752
   zeitwerk (2.8.3) sha256=2c85125a8467ce069e20123d1e709a08955c9d29c118c25b46b7b7fafdbb92e5
 
 BUNDLED WITH

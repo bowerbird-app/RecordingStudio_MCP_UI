@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.8.5"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.8.6"
 ```
 
 ```bash
@@ -99,7 +99,7 @@ Packaged documents define `window.mcpUI`:
 - `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline` or `fullscreen`. The call always resolves with `{ mode }`. When the host does not list the mode in `availableDisplayModes`, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
 - `mcpUI.displayMode()` is the last applied host mode. `mcpUI.onDisplayMode(listener)` runs when that mode changes.
 
-Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget, and the result of `mcpUI.execute`, share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, `data-mcp-alt-field` copies a string into `img alt`, and `data-mcp-list-field` on a `<template>` clones one copy per array item. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
+Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget, and the result of `mcpUI.execute`, share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, `data-mcp-alt-field` copies a string into `img alt`, `data-mcp-html-field` copies sanitized rich text, and `data-mcp-list-field` on a `<template>` clones one copy per array item. Nested templates bind relative to the current item. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
 
 ### Open a link
 
@@ -133,7 +133,37 @@ Package the widget with empty `data` and an empty `src`. The tool result fills t
 
 ### Repeat a list template
 
-Put the row markup in a `<template data-mcp-list-field="credits">`. Each array item becomes one clone after the template. Bindings inside the clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-alt-field`, `data-mcp-link-field`) read that item, including dotted paths. Text is assigned with `textContent`. Images use the https-only rule. Missing, empty, and non-array values leave no copies. A later data update replaces the generated copies. A multi-root `<template>` renders nothing. Arrays of plain strings give empty clones. Nested lists are not supported.
+Put the row markup in a `<template data-mcp-list-field="credits">`. Each array item becomes one clone after the template. Bindings inside the clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-alt-field`, `data-mcp-link-field`, `data-mcp-html-field`, nested `data-mcp-list-field`) read that item, including dotted paths. Text is assigned with `textContent`. Images use the https-only rule. Missing, empty, and non-array values leave no copies. A later data update replaces the generated copies. A multi-root `<template>` renders nothing. Arrays of plain strings give empty clones.
+
+A nested `<template data-mcp-list-field>` lives inside the row. Inner bindings resolve relative to the current item. They do not read or overwrite the outer record. Nesting can be any depth. Top-level templates still bind from the widget root.
+
+```html
+<template data-mcp-list-field="sections">
+	<article>
+		<h2 data-mcp-text="title"></h2>
+		<div data-mcp-html-field="body"></div>
+		<template data-mcp-list-field="images">
+			<img data-mcp-src-field="url" data-mcp-alt-field="alt" alt="">
+		</template>
+		<template data-mcp-list-field="quotes">
+			<figure>
+				<p data-mcp-text="text"></p>
+				<cite data-mcp-text="author.name"></cite>
+			</figure>
+		</template>
+	</article>
+</template>
+```
+
+`images` and `author.name` read the section item, not the press kit root. A root `[data-mcp-text="title"]` beside this list still binds the kit title.
+
+### Fill rich text from data
+
+Mark a node with `data-mcp-html-field="body"`. Each data update parses the string in an inert document (`DOMParser`, or a `<template>` if that constructor is missing), then copies allowlisted nodes into the live element. The binder never assigns `innerHTML` on the live node.
+
+Allowed tags are `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`, `h2`, `h3`, `h4`, and `blockquote`. On `a`, only `href` is kept, and only when `mcpUI.httpsUrl` accepts it (absolute `https:` with no credentials). A kept https `href` also gets empty `data-mcp-link`, so a click calls `mcpUI.openLink` with that href. Every other attribute is stripped. `script`, `style`, `iframe`, `object`, `embed`, `svg`, `math`, `template`, `form`, `input`, and other dropped tags are removed with their content. Unknown tags unwrap to their children. Non-string values leave the node unchanged.
+
+Package an empty node. The tool result fills it at runtime. Packaged JSON keeps the original string. Sanitizing happens in the widget, not in `Packager`.
 
 ## How Flatpack CSS and Stimulus get into widget HTML
 
@@ -264,7 +294,7 @@ The gem ships English only under `recording_studio.mcp_ui.editor.*` in `config/l
 - If the API supplies a revision, a stale save returns a conflict instead of overwriting.
 - Packaged HTML strips keys matching token/secret/password/authorization/api_key/credential.
 - CSP defaults to no network, no frames, inline script/style only. Opening a link does not change CSP. The host opens it. Remote images need `resource_domains` in `_meta.ui.csp.resourceDomains`.
-- Treat tool-result data as untrusted. Escape it in components. `mcpUI.openLink` allows only absolute `http:` and `https:` URLs.
+- Treat tool-result data as untrusted. Escape it in components unless you bind it with `data-mcp-html-field`, which sanitizes to the allowlist above. `mcpUI.openLink` allows only absolute `http:` and `https:` URLs.
 
 ## Dummy app
 

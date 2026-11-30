@@ -152,6 +152,14 @@ class PackagerTest < Minitest::Test
             </li>
           </template>
         </ul>
+        <template data-mcp-list-field="sections">
+          <article>
+            <div data-mcp-html-field="body"></div>
+            <template data-mcp-list-field="images">
+              <img data-mcp-src-field="url" data-mcp-alt-field="alt" alt="">
+            </template>
+          </article>
+        </template>
       HTML
     end
   end
@@ -173,8 +181,21 @@ class PackagerTest < Minitest::Test
     assert_includes document.html, 'data-mcp-list-field="credits"'
     assert_includes document.html, 'data-mcp-src-field="photo.url"'
     assert_includes document.html, 'data-mcp-alt-field="photo.alt"'
+    assert_includes document.html, 'data-mcp-list-field="sections"'
+    assert_includes document.html, 'data-mcp-html-field="body"'
+    assert_includes document.html, 'data-mcp-list-field="images"'
     assert_nil root.at_css("img[data-mcp-src-field='hero.image_url']")["src"]
     refute_includes document.html, "https://cdn.example"
+  end
+
+  def test_package_json_keeps_html_strings_without_sanitizing_or_double_escape
+    document = RecordingStudio::MCP_UI.package(
+      "projects.preview",
+      data: { body: "<p>Hi &amp; <strong>band</strong></p>" }
+    )
+    config = JSON.parse(document.html[%r{id="mcp-ui-config">(?<json>.*?)</script>}m, :json])
+
+    assert_equal "<p>Hi &amp; <strong>band</strong></p>", config.fetch("data").fetch("body")
   end
 
   def test_missing_identifier_raises

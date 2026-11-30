@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-11-30
+
+### Added
+- Nested `<template data-mcp-list-field>` inside a list item. Bindings in the inner clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-alt-field`, `data-mcp-link-field`, `data-mcp-html-field`, and further nested lists) resolve dotted paths relative to that item. Depth is unbounded. Outer bindings stay on the outer record.
+- `data-mcp-html-field` copies a string from widget data as sanitized rich text after start and on each data update. Allowed tags are `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`, `h2`, `h3`, `h4`, and `blockquote`. On `a`, only `href` is kept, and only when it is an absolute `https:` URL (`mcpUI.httpsUrl`). A kept https `href` also gets empty `data-mcp-link` so a click uses `mcpUI.openLink` instead of navigating. Other attributes are stripped. `script`, `style`, `iframe`, `object`, `embed`, `svg`, `math`, `template`, `form`, `input`, and other dropped tags are removed with their content. Unknown tags unwrap. Parse uses `DOMParser` or a `<template>`. The live node is filled from copied nodes, not `innerHTML`.
+
+### Upgrade notes
+- No register, package, or CSP change. Default packaged HTML for existing widgets is unchanged. Nested lists and `data-mcp-html-field` are opt-in markup in the widget component. Put section rows in a `<template data-mcp-list-field="sections">` and nest `images`, `quotes`, `stats`, `files`, or `videos` templates inside the row. Bind rich text with `data-mcp-html-field="body"`. Packager JSON still stores the original string. The widget sanitizes at paint time.
+
 ## [0.8.5] - 2026-11-30
 
 ### Added
@@ -220,7 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.5...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...HEAD
+[0.8.6]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.2...v0.8.3
