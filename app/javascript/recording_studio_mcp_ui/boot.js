@@ -52,9 +52,23 @@
     });
   }
 
+  function onExpandClick(event) {
+    var target = event && event.target;
+    if (!target || typeof target.closest !== "function") return;
+    var node = target.closest("[data-mcp-expand]");
+    if (!node || !root.mcpUI || typeof root.mcpUI.requestDisplayMode !== "function") return;
+    if (event.preventDefault) event.preventDefault();
+    root.mcpUI.requestDisplayMode("fullscreen").catch(function () {
+      return null;
+    });
+  }
+
   function boot() {
     if (!root.mcpUI) return;
-    if (document.addEventListener) document.addEventListener("click", onLinkClick);
+    if (document.addEventListener) {
+      document.addEventListener("click", onLinkClick);
+      document.addEventListener("click", onExpandClick);
+    }
     root.mcpUI.onData(function (data) {
       paint(data);
     });

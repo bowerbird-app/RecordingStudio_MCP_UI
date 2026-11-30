@@ -11,9 +11,19 @@ function fakeDocument(config, extras) {
   extras = extras || {};
   const element = {
     style: {},
-    getAttribute() { return null; },
-    setAttribute() {},
-    classList: { contains() { return false; } },
+    attrs: {},
+    classNames: {},
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+    },
+    setAttribute(name, value) {
+      this.attrs[name] = String(value);
+    },
+    classList: {
+      add(name) { element.classNames[name] = true; },
+      remove(name) { delete element.classNames[name]; },
+      contains(name) { return !!element.classNames[name]; }
+    },
     getBoundingClientRect() { return { height: 100, width: 400 }; }
   };
   return {
@@ -22,6 +32,7 @@ function fakeDocument(config, extras) {
     body: element,
     getElementById(id) {
       if (id === "mcp-ui-config") return { textContent: JSON.stringify(config) };
+      if (id === "mcp-ui-root") return extras.widgetRoot || null;
       return null;
     },
     querySelector() { return null; },
@@ -36,7 +47,11 @@ function fakeDocument(config, extras) {
       (extras.listeners[type] = extras.listeners[type] || []).push(fn);
     },
     createElement() { return { style: {}, textContent: "" }; },
-    head: { appendChild() {} }
+    head: { appendChild() {} },
+    dispatchEvent(event) {
+      (extras.dispatched = extras.dispatched || []).push(event);
+      return true;
+    }
   };
 }
 
@@ -57,7 +72,13 @@ function windowStub(config, extras) {
     },
     requestAnimationFrame(fn) { fn(); },
     document: fakeDocument(config, extras),
-    postMessage() {}
+    postMessage() {},
+    CustomEvent: class CustomEvent {
+      constructor(type, init) {
+        this.type = type;
+        this.detail = init && init.detail;
+      }
+    }
   };
   windowLike.window = windowLike;
   windowLike.self = windowLike;
@@ -1083,4 +1104,212 @@ test("a data-bound link updates after applyData", async () => {
 
   ctx.mcpUI.applyData({ title: "Gone" });
   assert.equal(node.getAttribute("data-mcp-link"), null);
+});
+
+function expandControl() {
+  const attrs = { "data-mcp-expand": "" };
+  const node = {
+    tagName: "BUTTON",
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
+    },
+    closest(selector) {
+      if (selector === "[data-mcp-expand]" && Object.prototype.hasOwnProperty.call(attrs, "data-mcp-expand")) {
+        return node;
+      }
+      return null;
+    }
+  };
+  return node;
+}
+
+function displayHost(overrides) {
+  return Object.assign({
+    displayMode: "inline",
+    availableDisplayModes: ["inline", "fullscreen"]
+  }, overrides || {});
+}
+
+test("requestDisplayMode asks the host for fullscreen and paints the result", async () => {
+  const requested = [];
+  const extras = {};
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} }, extras);
+  attachMockHost(windowLike, {
+    hostContext: displayHost(),
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  const modes = [];
+  ctx.mcpUI.onDisplayMode(function (mode) { modes.push(mode); });
+  await ctx.mcpUI.start();
+
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+  assert.equal(windowLike.document.documentElement.getAttribute("data-mcp-display-mode"), "inline");
+
+  const result = await ctx.mcpUI.requestDisplayMode("fullscreen");
+  assert.deepEqual(requested.map((params) => params.mode), ["fullscreen"]);
+  assert.equal(result.mode, "fullscreen");
+  assert.equal(ctx.mcpUI.displayMode(), "fullscreen");
+  assert.equal(windowLike.document.documentElement.getAttribute("data-mcp-display-mode"), "fullscreen");
+  assert.equal(windowLike.document.documentElement.classList.contains("mcp-display-mode-fullscreen"), true);
+  assert.equal(windowLike.document.documentElement.classList.contains("mcp-display-mode-inline"), false);
+  assert.deepEqual(modes, ["fullscreen"]);
+  assert.equal(extras.dispatched.some((event) => event.type === "mcp-display-mode" && event.detail.mode === "fullscreen"), true);
+});
+
+test("requestDisplayMode is a no-op when the host omits display modes", async () => {
+  const requested = [];
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  attachMockHost(windowLike, {
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  await ctx.mcpUI.start();
+  const result = await ctx.mcpUI.requestDisplayMode("fullscreen");
+  assert.equal(result.mode, "inline");
+  assert.equal(requested.length, 0);
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+});
+
+test("requestDisplayMode is a no-op without a host", async () => {
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  const ctx = loadEngine(windowLike, { sdk: false, boot: false });
+  await ctx.mcpUI.start();
+  const result = await ctx.mcpUI.requestDisplayMode("fullscreen");
+  assert.equal(result.mode, "inline");
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+});
+
+test("requestDisplayMode ignores unknown modes without calling the host", async () => {
+  const requested = [];
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  attachMockHost(windowLike, {
+    hostContext: displayHost(),
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: params.mode };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  await ctx.mcpUI.start();
+  const result = await ctx.mcpUI.requestDisplayMode("theater");
+  assert.equal(result.mode, "inline");
+  assert.equal(requested.length, 0);
+});
+
+test("requestDisplayMode stays inline when the host returns another mode", async () => {
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} });
+  attachMockHost(windowLike, {
+    hostContext: displayHost(),
+    onRequestDisplayMode() {
+      return { mode: "inline" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  await ctx.mcpUI.start();
+  const result = await ctx.mcpUI.requestDisplayMode("fullscreen");
+  assert.equal(result.mode, "inline");
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+});
+
+test("host-context-changed updates the display mode signal", async () => {
+  const extras = {};
+  const windowLike = windowStub({ widgetId: "projects.preview", data: {} }, extras);
+  const parent = attachMockHost(windowLike, { hostContext: displayHost() });
+  const ctx = loadEngine(windowLike, { boot: false });
+  const modes = [];
+  ctx.mcpUI.onDisplayMode(function (mode) { modes.push(mode); });
+  await ctx.mcpUI.start();
+
+  parent.notify("ui/notifications/host-context-changed", { displayMode: "fullscreen" });
+  await flush();
+
+  assert.equal(ctx.mcpUI.displayMode(), "fullscreen");
+  assert.equal(windowLike.document.documentElement.getAttribute("data-mcp-display-mode"), "fullscreen");
+  assert.deepEqual(modes, ["fullscreen"]);
+});
+
+test("a click on data-mcp-expand requests fullscreen", async () => {
+  const requested = [];
+  const listeners = {};
+  const node = expandControl();
+  const child = { closest: (selector) => node.closest(selector) };
+  const windowLike = windowStub(
+    { widgetId: "projects.preview", data: {} },
+    { listeners }
+  );
+  attachMockHost(windowLike, {
+    hostContext: displayHost(),
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: true });
+  await flush();
+
+  const event = dispatchClick(listeners, child);
+  await flush();
+
+  assert.equal(event.prevented, true);
+  assert.deepEqual(requested.map((params) => params.mode), ["fullscreen"]);
+  assert.equal(ctx.mcpUI.displayMode(), "fullscreen");
+});
+
+test("a click on data-mcp-expand stays inline when the host has no display modes", async () => {
+  const requested = [];
+  const listeners = {};
+  const node = expandControl();
+  const windowLike = windowStub(
+    { widgetId: "projects.preview", data: {} },
+    { listeners }
+  );
+  attachMockHost(windowLike, {
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: true });
+  await flush();
+
+  dispatchClick(listeners, node);
+  await flush();
+
+  assert.equal(requested.length, 0);
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+});
+
+test("display mode is painted on mcp-ui-root", async () => {
+  const root = {
+    attrs: {},
+    classNames: {},
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+    },
+    setAttribute(name, value) { this.attrs[name] = String(value); },
+    classList: {
+      add(name) { root.classNames[name] = true; },
+      remove(name) { delete root.classNames[name]; },
+      contains(name) { return !!root.classNames[name]; }
+    }
+  };
+  const windowLike = windowStub(
+    { widgetId: "projects.preview", data: {} },
+    { widgetRoot: root }
+  );
+  attachMockHost(windowLike, {
+    hostContext: displayHost({ displayMode: "fullscreen" })
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  await ctx.mcpUI.start();
+  assert.equal(ctx.mcpUI.displayMode(), "fullscreen");
+  assert.equal(root.getAttribute("data-mcp-display-mode"), "fullscreen");
+  assert.equal(root.classList.contains("mcp-display-mode-fullscreen"), true);
 });

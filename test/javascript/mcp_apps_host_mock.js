@@ -1,23 +1,28 @@
-function initializeResult(params) {
+function initializeResult(params, extras) {
+  extras = extras || {};
   return {
     protocolVersion: (params && params.protocolVersion) || "2026-01-26",
     hostInfo: { name: "recording-studio-js-test", version: "0.1.0" },
-    hostCapabilities: {
+    hostCapabilities: extras.hostCapabilities || {
       serverTools: { listChanged: true },
       updateModelContext: { text: {}, structuredContent: {} }
     },
-    hostContext: {}
+    hostContext: extras.hostContext || {}
   };
 }
 
-function attachMockHost(windowLike, { onToolCall, onOpenLink } = {}) {
+function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, hostContext, hostCapabilities } = {}) {
   const listeners = [];
   const parent = {
     postMessage(message) {
       queueMicrotask(() => {
         let reply = null;
         if (message.method === "ui/initialize") {
-          reply = { jsonrpc: "2.0", id: message.id, result: initializeResult(message.params) };
+          reply = {
+            jsonrpc: "2.0",
+            id: message.id,
+            result: initializeResult(message.params, { hostContext, hostCapabilities })
+          };
         } else if (message.method === "tools/call") {
           const payload = onToolCall ? onToolCall(message.params) : { ok: true, data: {} };
           const result = payload && payload.isError === true
@@ -33,9 +38,18 @@ function attachMockHost(windowLike, { onToolCall, onOpenLink } = {}) {
         } else if (message.method === "ui/open-link") {
           const opened = onOpenLink ? onOpenLink(message.params) : {};
           reply = { jsonrpc: "2.0", id: message.id, result: opened || {} };
+        } else if (message.method === "ui/request-display-mode") {
+          const changed = onRequestDisplayMode ? onRequestDisplayMode(message.params) : { mode: message.params && message.params.mode };
+          reply = { jsonrpc: "2.0", id: message.id, result: changed || { mode: "inline" } };
         }
         if (!reply) return;
         listeners.forEach((listener) => listener({ data: reply, source: parent }));
+      });
+    },
+    notify(method, params) {
+      queueMicrotask(() => {
+        const message = { jsonrpc: "2.0", method, params };
+        listeners.forEach((listener) => listener({ data: message, source: parent }));
       });
     }
   };

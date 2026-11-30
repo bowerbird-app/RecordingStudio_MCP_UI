@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-30
+
+### Added
+- `mcpUI.requestDisplayMode(mode)` asks the host to switch layout with `app.requestDisplayMode({ mode })` (`ui/request-display-mode`). Allowed values are `inline`, `fullscreen`, and `pip`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`.
+- A click on `[data-mcp-expand]` requests `fullscreen`.
+- The runtime reflects the host mode on `document.documentElement` and `#mcp-ui-root` as `data-mcp-display-mode` and `mcp-display-mode-*` classes, dispatches a `mcp-display-mode` event, and exposes `mcpUI.displayMode()` plus `mcpUI.onDisplayMode`. The value comes from initialize `hostContext.displayMode` and `ui/notifications/host-context-changed`.
+- When the host omits display modes, is disconnected, or the request fails, `requestDisplayMode` resolves with the current mode (default `inline`) and does not throw.
+
+### Upgrade notes
+- No register or package API change, and CSP is unchanged. To expand a compact card, add `[data-mcp-expand]` or call `mcpUI.requestDisplayMode("fullscreen")`, then branch on `data-mcp-display-mode` or `mcpUI.displayMode()`. Hosts that do not implement display modes leave the widget inline.
+
 ## [0.8.0] - 2026-11-19
 
 ### Added
@@ -177,7 +188,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.6.0...v0.7.0
