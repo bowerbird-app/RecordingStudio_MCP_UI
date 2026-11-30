@@ -124,13 +124,13 @@ When the host does not list the mode in `availableDisplayModes`, the click does 
 
 ### Fill an image from data
 
-Mark an `<img>` with `data-mcp-src-field="hero.image_url"`. Each data update copies that field into `src` when it is an absolute `https:` URL. `http:`, `javascript:`, `data:`, `blob:`, relative, protocol-relative (`//…`), malformed, whitespace-padded, and non-string values clear `src`. The binder does not throw.
+Mark an `<img>` with `data-mcp-src-field="hero.image_url"`. Each data update copies that field into `src` when it is an absolute `https:` URL. `http:`, `javascript:`, `data:`, `blob:`, relative, protocol-relative (`//…`), malformed, whitespace-padded, credentialed (`user:pw@host`), and non-string values clear `src`. The binder does not throw.
 
 Package the widget with empty `data` and an empty `src`. The tool result fills the image at runtime.
 
 ### Repeat a list template
 
-Put the row markup in a `<template data-mcp-list-field="credits">`. Each array item becomes one clone after the template. Bindings inside the clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-link-field`) read that item, including dotted paths. Text is assigned with `textContent`. Images use the https-only rule. Missing, empty, and non-array values leave no copies. A later data update replaces the generated copies.
+Put the row markup in a `<template data-mcp-list-field="credits">`. Each array item becomes one clone after the template. Bindings inside the clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-link-field`) read that item, including dotted paths. Text is assigned with `textContent`. Images use the https-only rule. Missing, empty, and non-array values leave no copies. A later data update replaces the generated copies. A multi-root `<template>` renders nothing. Arrays of plain strings give empty clones. Nested lists are not supported.
 
 ## How Flatpack CSS and Stimulus get into widget HTML
 

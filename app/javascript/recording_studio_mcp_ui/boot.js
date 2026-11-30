@@ -21,21 +21,6 @@
     return current;
   }
 
-  function absoluteHttpsUrl(value) {
-    if (typeof value !== "string" || value !== value.trim()) return null;
-    if (/[\u0000-\u001F\u007F]/.test(value)) return null;
-    if (!/^https:\/\//i.test(value)) return null;
-    var url;
-    try {
-      url = new URL(value);
-    } catch (error) {
-      return null;
-    }
-    if (url.protocol !== "https:") return null;
-    if (!url.hostname) return null;
-    return url.href;
-  }
-
   function insideGeneratedList(node) {
     return !!(node && node.closest && node.closest("[data-mcp-list-item]"));
   }
@@ -79,10 +64,10 @@
     });
   }
 
-  function bindSrc(root, data) {
-    collect(root, "data-mcp-src-field").forEach(function (node) {
-      var href = absoluteHttpsUrl(ownValue(data, node.getAttribute("data-mcp-src-field")));
+  function bindSrc(scope, data) {
+    collect(scope, "data-mcp-src-field").forEach(function (node) {
       try {
+        var href = root.mcpUI.httpsUrl(ownValue(data, node.getAttribute("data-mcp-src-field")));
         if (href) {
           if (node.setAttribute) node.setAttribute("src", href);
           else node.src = href;

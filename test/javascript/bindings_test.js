@@ -265,14 +265,22 @@ test("data-mcp-src-field accepts only absolute https URLs and never throws", asy
     "javascript:alert(1)",
     " JaVaScRiPt:alert(1)",
     "JaVaScRiPt:alert(1)",
+    "java\tscript:alert(1)",
     "data:text/html,hi",
     "blob:https://cdn.example/x",
+    "vbscript:alert(1)",
     "http://cdn.example/x.png",
     "//evil.example/x.png",
     "/relative.png",
     "https://",
+    "https:evil",
+    "https:/evil",
+    "https:\\\\evil",
+    "https://user:pw@cdn.example/x.png",
     " https://cdn.example/pad.png",
     "https://cdn.example/pad.png ",
+    "\thttps://cdn.example/tab.png",
+    ["https://cdn.example/arr.png"],
     12,
     null,
     { href: "https://cdn.example/obj.png" }
@@ -378,4 +386,67 @@ test("list item images reject hostile urls without throwing", async () => {
   const items = list.children.filter((child) => child.getAttribute("data-mcp-list-item") != null);
   assert.equal(items[0].querySelectorAll("[data-mcp-src-field]")[0].getAttribute("src"), null);
   assert.equal(items[1].querySelectorAll("[data-mcp-src-field]")[0].getAttribute("src"), "https://cdn.example/bo.png");
+});
+
+test("blocked path keys and a second paint do not leak or double clones", async () => {
+  const protoTitle = textNode("__proto__.title", "safe");
+  const ctorTitle = textNode("constructor.title", "safe");
+  const template = creditTemplate();
+  const list = listHost(template);
+  const windowLike = bindingWindow({ widgetId: "generic.preview", data: {} }, [protoTitle, ctorTitle, list]);
+  const ctx = loadEngine(windowLike);
+  await flush();
+
+  const payload = {
+    constructor: { title: "nope" },
+    credits: [
+      { name: "Ada", photo: { url: "https://cdn.example/ada.png" } },
+      { name: "Bo", photo: { url: "https://cdn.example/bo.png" } }
+    ]
+  };
+  Object.defineProperty(payload, "__proto__", {
+    value: { title: "hack" },
+    enumerable: true,
+    configurable: true
+  });
+
+  ctx.mcpUI.applyData(payload);
+  ctx.mcpUI.applyData(payload);
+
+  assert.equal(protoTitle.textContent, "safe");
+  assert.equal(ctorTitle.textContent, "safe");
+  assert.equal(list.children.filter((child) => child.getAttribute("data-mcp-list-item") != null).length, 2);
+});
+
+test("string arrays clone empty rows and a multi-root template renders nothing", async () => {
+  const strings = createElement("template");
+  strings.setAttribute("data-mcp-list-field", "credits");
+  const row = createElement("li");
+  row.appendChild(textNode("name", "keep"));
+  strings.content.appendChild(row);
+  const stringList = listHost(strings);
+
+  const multi = createElement("template");
+  multi.setAttribute("data-mcp-list-field", "credits");
+  const first = createElement("li");
+  first.appendChild(textNode("name", ""));
+  const second = createElement("span");
+  second.appendChild(textNode("name", ""));
+  multi.content.appendChild(first);
+  multi.content.appendChild(second);
+  const multiList = listHost(multi);
+
+  const windowLike = bindingWindow(
+    { widgetId: "generic.preview", data: {} },
+    [stringList, multiList]
+  );
+  const ctx = loadEngine(windowLike);
+  await flush();
+
+  ctx.mcpUI.applyData({ credits: ["Ada", "Bo"] });
+  const stringItems = stringList.children.filter((child) => child.getAttribute("data-mcp-list-item") != null);
+  assert.equal(stringItems.length, 2);
+  assert.equal(stringItems[0].querySelectorAll("[data-mcp-text]")[0].textContent, "keep");
+  assert.equal(stringItems[1].querySelectorAll("[data-mcp-text]")[0].textContent, "keep");
+  assert.equal(multiList.children.filter((child) => child.getAttribute("data-mcp-list-item") != null).length, 0);
 });
