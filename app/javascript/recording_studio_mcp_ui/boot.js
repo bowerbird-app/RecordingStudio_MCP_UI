@@ -1,6 +1,50 @@
 (function (root) {
   "use strict";
 
+  var HTML_ALLOWED = {
+    a: true,
+    blockquote: true,
+    br: true,
+    em: true,
+    h2: true,
+    h3: true,
+    h4: true,
+    li: true,
+    ol: true,
+    p: true,
+    strong: true,
+    ul: true
+  };
+
+  var HTML_DROP = {
+    applet: true,
+    base: true,
+    button: true,
+    canvas: true,
+    embed: true,
+    form: true,
+    frame: true,
+    frameset: true,
+    iframe: true,
+    input: true,
+    link: true,
+    math: true,
+    meta: true,
+    noembed: true,
+    noframes: true,
+    noscript: true,
+    object: true,
+    option: true,
+    plaintext: true,
+    script: true,
+    select: true,
+    style: true,
+    svg: true,
+    template: true,
+    textarea: true,
+    xmp: true
+  };
+
   function blockedKey(key) {
     return key === "__proto__" || key === "constructor" || key === "prototype";
   }
@@ -21,39 +65,37 @@
     return current;
   }
 
-  function insideGeneratedList(node) {
-    return !!(node && node.closest && node.closest("[data-mcp-list-item]"));
+  function inForeignList(node, scope) {
+    if (!node || node === scope || typeof node.closest !== "function") return false;
+    var item = node.closest("[data-mcp-list-item]");
+    if (!item || item === scope) return false;
+    if (scope && scope.nodeType === 1 && typeof item.contains === "function" && item.contains(scope)) {
+      return false;
+    }
+    return true;
   }
 
-  function collect(root, attr) {
+  function collect(scope, attr) {
     var selector = "[" + attr + "]";
     var nodes = [];
-    if (!root) return nodes;
-    if (root === document) {
-      if (typeof document.querySelectorAll !== "function") return nodes;
-      Array.prototype.forEach.call(document.querySelectorAll(selector), function (node) {
-        if (!insideGeneratedList(node)) nodes.push(node);
-      });
-      return nodes;
-    }
-    if (root.getAttribute && root.getAttribute(attr) != null) nodes.push(root);
-    if (typeof root.querySelectorAll === "function") {
-      Array.prototype.forEach.call(root.querySelectorAll(selector), function (node) {
-        nodes.push(node);
-      });
-    }
+    if (!scope) return nodes;
+    if (scope.getAttribute && scope.getAttribute(attr) != null) nodes.push(scope);
+    if (typeof scope.querySelectorAll !== "function") return nodes;
+    Array.prototype.forEach.call(scope.querySelectorAll(selector), function (node) {
+      if (!inForeignList(node, scope)) nodes.push(node);
+    });
     return nodes;
   }
 
-  function bindText(root, data) {
-    collect(root, "data-mcp-text").forEach(function (node) {
+  function bindText(scope, data) {
+    collect(scope, "data-mcp-text").forEach(function (node) {
       var value = ownValue(data, node.getAttribute("data-mcp-text"));
       if (value != null) node.textContent = value;
     });
   }
 
-  function bindLinks(root, data) {
-    collect(root, "data-mcp-link-field").forEach(function (node) {
+  function bindLinks(scope, data) {
+    collect(scope, "data-mcp-link-field").forEach(function (node) {
       if (!node.setAttribute) return;
       var value = ownValue(data, node.getAttribute("data-mcp-link-field"));
       if (typeof value === "string") {
@@ -94,11 +136,99 @@
     });
   }
 
-  function bindSubtree(root, data) {
-    bindText(root, data);
-    bindLinks(root, data);
-    bindSrc(root, data);
-    bindAlt(root, data);
+  function tagNameOf(node) {
+    return String(node.tagName || node.nodeName || "").toLowerCase();
+  }
+
+  function childList(node) {
+    var children = [];
+    var child = node && node.firstChild;
+    while (child) {
+      children.push(child);
+      child = child.nextSibling;
+    }
+    return children;
+  }
+
+  function parseHtml(html) {
+    if (typeof root.DOMParser === "function") {
+      try {
+        var doc = new root.DOMParser().parseFromString(html, "text/html");
+        if (doc && doc.body) return doc.body;
+      } catch (error) {}
+    }
+    if (!document.createElement) return null;
+    var template = document.createElement("template");
+    if (!template) return null;
+    template.innerHTML = html;
+    return template.content || null;
+  }
+
+  function appendNode(parent, node) {
+    if (!parent || !node) return;
+    if (node.nodeType === 11) {
+      childList(node).forEach(function (child) {
+        parent.appendChild(child);
+      });
+      return;
+    }
+    parent.appendChild(node);
+  }
+
+  function copySafe(source) {
+    if (!source) return null;
+    if (source.nodeType === 3) {
+      return document.createTextNode(source.nodeValue != null ? source.nodeValue : source.textContent);
+    }
+    if (source.nodeType !== 1) return null;
+    var tag = tagNameOf(source);
+    if (HTML_DROP[tag]) return null;
+    if (HTML_ALLOWED[tag]) {
+      var el = document.createElement(tag);
+      if (tag === "a" && source.getAttribute) {
+        var href = root.mcpUI.httpsUrl(source.getAttribute("href"));
+        if (href && el.setAttribute) el.setAttribute("href", href);
+      }
+      childList(source).forEach(function (child) {
+        appendNode(el, copySafe(child));
+      });
+      return el;
+    }
+    var fragment = document.createDocumentFragment();
+    childList(source).forEach(function (child) {
+      appendNode(fragment, copySafe(child));
+    });
+    return fragment;
+  }
+
+  function fillSanitized(node, html) {
+    var source = parseHtml(html);
+    node.textContent = "";
+    if (!source) return;
+    childList(source).forEach(function (child) {
+      appendNode(node, copySafe(child));
+    });
+  }
+
+  function bindHtml(scope, data) {
+    collect(scope, "data-mcp-html-field").forEach(function (node) {
+      var value = ownValue(data, node.getAttribute("data-mcp-html-field"));
+      if (typeof value !== "string") return;
+      try {
+        fillSanitized(node, value);
+      } catch (error) {
+        return;
+      }
+    });
+  }
+
+  function bindSubtree(scope, data) {
+    bindLists(scope, data);
+    bindText(scope, data);
+    bindLinks(scope, data);
+    bindSrc(scope, data);
+    bindAlt(scope, data);
+    bindHtml(scope, data);
   }
 
   function clearGenerated(template) {
@@ -154,10 +284,9 @@
     });
   }
 
-  function bindLists(data) {
-    var nodes = document.querySelectorAll("[data-mcp-list-field]");
-    Array.prototype.forEach.call(nodes, function (template) {
-      if (insideGeneratedList(template)) return;
+  function bindLists(scope, data) {
+    collect(scope, "data-mcp-list-field").forEach(function (template) {
+      if (template === scope) return;
       try {
         bindList(template, data);
       } catch (error) {
@@ -167,7 +296,6 @@
   }
 
   function paint(data) {
-    bindLists(data);
     bindSubtree(document, data);
   }
 
