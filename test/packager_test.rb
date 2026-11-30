@@ -221,6 +221,9 @@ class PackagerTest < Minitest::Test
     assert_includes document.html, "--mcp-ui-surface-scheme: light"
     assert_includes document.html, "color-scheme: var(--mcp-ui-surface-scheme)"
     assert_includes document.html, "color-scheme: light dark"
+    assert_includes document.html, "--mcp-ui-display-mode: inline"
+    assert_includes document.html, "--mcp-ui-display-mode: fullscreen"
+    assert_includes document.html, "html:not([data-mcp-display-mode=\"inline\"]):not(.mcp-display-mode-inline)"
     refute_includes document.html, "CanvasText"
     refute_includes document.html, "background: var(--surface-color, #f8f8f5)"
   end
@@ -286,17 +289,32 @@ class PackagerTest < Minitest::Test
     end
   end
 
+  def test_package_keeps_token_overrides_from_later_host_file
+    Dir.mktmpdir do |dir|
+      first = File.join(dir, "utilities.css")
+      second = File.join(dir, "tokens.css")
+      File.write(first, "@keyframes bounce{0%{transform:none}to{transform:none}}.unused{color:red}")
+      File.write(second, ":root { --mcp-ui-padding: 1.25rem; }")
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = [first, second]
+
+      document = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+
+      assert_includes document.html, "--mcp-ui-padding: 1.25rem"
+      refute_includes document.html, ".unused{color:red}"
+    end
+  end
+
   def test_package_inlines_host_css_paths_in_order
     Dir.mktmpdir do |dir|
       first = File.join(dir, "first.css")
       second = File.join(dir, "second.css")
-      File.write(first, ".mcp-ui-host-first { color: red; }")
-      File.write(second, ".mcp-ui-host-second { color: blue; }")
+      File.write(first, ".mcp-ui-body { color: red; }")
+      File.write(second, ".mcp-ui-body { color: blue; }")
       RecordingStudio::MCP_UI.configuration.compiled_css_path = [first, second]
 
       document = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
-      first_index = document.html.index(".mcp-ui-host-first { color: red; }")
-      second_index = document.html.index(".mcp-ui-host-second { color: blue; }")
+      first_index = document.html.index(".mcp-ui-body { color: red; }")
+      second_index = document.html.index(".mcp-ui-body { color: blue; }")
 
       refute_nil first_index
       refute_nil second_index
@@ -329,11 +347,71 @@ class PackagerTest < Minitest::Test
     refute(warnings.any? { |message| message.include?("widget script") })
   end
 
+  def test_package_drops_unused_host_css_and_keeps_used_rules
+    Dir.mktmpdir do |dir|
+      host_css = File.join(dir, "host.css")
+      unused = ".unused-host-rule{color:red}"
+      unused += (".pad-#{'x' * 80}{margin:0}" * 4000)
+      File.write(host_css, ".pk-title{color:rgb(18, 52, 86)}#{unused}")
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = host_css
+      RecordingStudio::MCP_UI.reset_registry!
+      RecordingStudio::MCP_UI.register("presskits.card", component: PresskitsLikeComponent)
+
+      document = RecordingStudio::MCP_UI.package("presskits.card", data: { title: "Spring" })
+
+      assert_includes document.html, ".pk-title{color:rgb(18, 52, 86)}"
+      refute_includes document.html, ".unused-host-rule"
+      refute_includes document.html, ".pad-x"
+    end
+  end
+
+  def test_package_inlines_register_stylesheet_after_host_css
+    Dir.mktmpdir do |dir|
+      host_css = File.join(dir, "host.css")
+      widget_css = File.join(dir, "widget.css")
+      File.write(host_css, ".pk-title{color:rgb(1, 1, 1)}")
+      File.write(widget_css, ".pk-title{color:rgb(9, 9, 9)}")
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = host_css
+      RecordingStudio::MCP_UI.reset_registry!
+      RecordingStudio::MCP_UI.register(
+        "presskits.card",
+        component: PresskitsLikeComponent,
+        stylesheet: widget_css
+      )
+
+      document = RecordingStudio::MCP_UI.package("presskits.card", data: { title: "Spring" })
+      host_index = document.html.index(".pk-title{color:rgb(1, 1, 1)}")
+      widget_index = document.html.index(".pk-title{color:rgb(9, 9, 9)}")
+
+      refute_nil host_index
+      refute_nil widget_index
+      assert host_index < widget_index
+    end
+  end
+
+  def test_presskits_like_packaged_document_stays_under_css_budget
+    Dir.mktmpdir do |dir|
+      host_css = File.join(dir, "tailwind.css")
+      File.write(host_css, fat_unused_host_css)
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = host_css
+      RecordingStudio::MCP_UI.reset_registry!
+      RecordingStudio::MCP_UI.register("presskits.card", component: PresskitsLikeComponent)
+
+      document = RecordingStudio::MCP_UI.package("presskits.card", data: { title: "Spring" })
+      bytes = document.html.bytesize
+      css_bytes = packaged_style_bytes(document.html)
+
+      refute_includes document.html, FAT_UNUSED_MARKER
+      assert_operator css_bytes, :<, 250_000
+      assert_operator bytes, :<, 900_000
+    end
+  end
+
   def test_package_warns_on_missing_css_and_inlines_present_files
     Dir.mktmpdir do |dir|
       present = File.join(dir, "present.css")
       missing = File.join(dir, "missing.css")
-      File.write(present, ".mcp-ui-host-present { color: green; }")
+      File.write(present, ".mcp-ui-body { color: green; }")
       RecordingStudio::MCP_UI.configuration.compiled_css_path = [missing, present]
       warnings = []
       logger = Object.new
@@ -343,12 +421,49 @@ class PackagerTest < Minitest::Test
         RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
       end
 
-      assert_includes document.html, ".mcp-ui-host-present { color: green; }"
+      assert_includes document.html, ".mcp-ui-body { color: green; }"
       assert_includes warnings, "Recording Studio MCP UI compiled CSS is missing: #{missing}"
     end
   end
 
+  FAT_UNUSED_MARKER = "unused-fat-utility"
+
   private
+
+  class PresskitsLikeComponent < ViewComponent::Base
+    def initialize(data:)
+      super()
+      @data = data
+    end
+
+    def call
+      <<~HTML.html_safe
+        <style>
+          .presskits-mcp-card-compact { display: block; }
+          .presskits-mcp-card-detail { display: none; }
+        </style>
+        <div class="presskits-mcp-card">
+          <div class="presskits-mcp-card-compact">
+            <h3 class="pk-title h-full w-full object-cover" data-mcp-text="title">#{ERB::Util.html_escape(@data['title'].to_s)}</h3>
+            <button type="button" data-mcp-expand>Open</button>
+          </div>
+          <section class="presskits-mcp-card-detail">
+            <p class="pk-title">#{ERB::Util.html_escape(@data['title'].to_s)}</p>
+          </section>
+        </div>
+      HTML
+    end
+  end
+
+  def fat_unused_host_css
+    used = ".pk-title{color:rgb(18, 52, 86)}.h-full{height:100%}.w-full{width:100%}.object-cover{object-fit:cover}"
+    unused = (0...2_000).map { |i| ".#{FAT_UNUSED_MARKER}-#{i}{color:rgb(#{i % 255},0,0)}" }.join
+    "#{used}#{unused}"
+  end
+
+  def packaged_style_bytes(html)
+    html.scan(%r{<style>(.*?)</style>}m).sum { |match| match.first.bytesize }
+  end
 
   def packaged_css(html)
     html[%r{<style>(.*?)</style>}m, 1]

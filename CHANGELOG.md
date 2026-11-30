@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+### Changed
+- Packaged documents no longer copy the host `compiled_css_path` or FlatPack `application.css` in full. The packager keeps `:root` / `html` / `body` / universal rules and selectors used by that widget's HTML. `@import` in those sheets is dropped. FlatPack `variables.css` and MCP UI `widget.css` stay complete.
+- `register` accepts optional `stylesheet:` (one local path or an array). Those files are inlined after the purged host CSS and are not purged. Missing paths warn once and are skipped. The path list is part of the reload contract.
+
+### Added
+- `#mcp-ui-root` sets `--mcp-ui-display-mode` to `inline` or `fullscreen` from the JS-painted `data-mcp-display-mode` / `mcp-display-mode-*` hooks. When those attributes are absent, `@media (min-height: 36rem)` sets the variable to `fullscreen` unless the root is already marked inline.
+
+### Upgrade notes
+- Default packaged HTML is smaller. Unused Tailwind utilities from `compiled_css_path` are no longer in the iframe. Hosts can keep pointing `compiled_css_path` at a full Tailwind build. Classes injected only by JavaScript after paint are not seen by the filter. Put those rules in `stylesheet:` on `register`.
+- Widget CSS that must always ship (Presskits compact/detail sheets) belongs in `stylesheet:`, not only in a `<style>` tag inside the component, if you want the packager to own it. Component `<style>` tags still work.
+- Fullscreen layout must not depend only on the JS-set class. Match `--mcp-ui-display-mode` or the min-height fallback as well. Presskits still owns its compact/detail display rules.
+
 ## [0.8.6] - 2026-11-30
 
 ### Added
@@ -229,7 +243,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...v0.9.0
 [0.8.6]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.3...v0.8.4

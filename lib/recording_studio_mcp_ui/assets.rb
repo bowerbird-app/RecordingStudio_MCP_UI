@@ -42,15 +42,15 @@ module RecordingStudio
         rails_logger&.warn("Recording Studio MCP UI #{label} is missing: #{path}")
       end
 
-      def self.warn_missing_compiled_css(path)
-        seen = (@warned_missing_compiled_css ||= {})
-        key = path.to_s
+      def self.warn_missing_once(label, path)
+        seen = (@warned_missing ||= {})
+        key = "#{label}:#{path}"
         return if seen[key]
 
         seen[key] = true
-        warn_missing("compiled CSS", path)
+        warn_missing(label, path)
       end
-      private_class_method :warn_missing_compiled_css
+      private_class_method :warn_missing_once
 
       def self.rails_logger
         return unless defined?(Rails)
@@ -62,9 +62,41 @@ module RecordingStudio
         source.gsub(%r{</script}i, "<\\/script").gsub("<!--", "<\\!--")
       end
 
-      def self.css
-        [widget_css, flatpack_css, compiled_host_css].compact.reject(&:blank?).join("\n")
+      def self.css(html: "", widget: nil)
+        usage = CssUsage.new(usage_html(html))
+        [
+          widget_css,
+          flatpack_variables_css,
+          usage.filter(flatpack_application_css.to_s),
+          filtered_host_css(usage),
+          widget_stylesheets(widget)
+        ].compact.reject(&:blank?).join("\n")
       end
+
+      def self.usage_html(html)
+        %(<body class="mcp-ui-body"><div id="mcp-ui-root">#{html}</div></body>)
+      end
+      private_class_method :usage_html
+
+      def self.widget_stylesheets(widget)
+        return "" unless widget
+
+        widget.stylesheets.filter_map { |path| read_css_path(path, label: "widget stylesheet") }.join("\n").presence
+      end
+      private_class_method :widget_stylesheets
+
+      def self.read_css_path(path, label: "compiled CSS")
+        return if path.blank?
+
+        file = Pathname.new(path)
+        unless file.file?
+          warn_missing_once(label, path)
+          return
+        end
+
+        file.read
+      end
+      private_class_method :read_css_path
 
       def self.read_engine_js(relative)
         path = Engine.root.join("app/javascript/recording_studio_mcp_ui", relative)
@@ -79,27 +111,42 @@ module RecordingStudio
       end
 
       def self.flatpack_css
+        [flatpack_variables_css, flatpack_application_css].compact.reject(&:blank?).join("\n")
+      end
+
+      def self.flatpack_variables_css
+        read_flatpack_css("flat_pack/variables.css")
+      end
+      private_class_method :flatpack_variables_css
+
+      def self.flatpack_application_css
+        read_flatpack_css("flat_pack/application.css")
+      end
+      private_class_method :flatpack_application_css
+
+      def self.read_flatpack_css(relative)
         return unless defined?(FlatPack::Engine)
 
-        %w[flat_pack/variables.css flat_pack/application.css].filter_map do |relative|
-          path = FlatPack::Engine.root.join("app/assets/stylesheets", relative)
-          File.read(path) if File.exist?(path)
-        end.join("\n")
+        path = FlatPack::Engine.root.join("app/assets/stylesheets", relative)
+        File.read(path) if File.exist?(path)
       end
+      private_class_method :read_flatpack_css
 
       def self.compiled_host_css
         Array(RecordingStudio::MCP_UI.configuration.compiled_css_path).filter_map do |path|
-          next if path.blank?
-
-          file = Pathname.new(path)
-          unless file.file?
-            warn_missing_compiled_css(path)
-            next
-          end
-
-          file.read
+          read_css_path(path)
         end.join("\n").presence
       end
+
+      def self.filtered_host_css(usage)
+        Array(RecordingStudio::MCP_UI.configuration.compiled_css_path).filter_map do |path|
+          css = read_css_path(path)
+          next if css.blank?
+
+          usage.filter(css).presence
+        end.join("\n").presence
+      end
+      private_class_method :filtered_host_css
     end
   end
 end

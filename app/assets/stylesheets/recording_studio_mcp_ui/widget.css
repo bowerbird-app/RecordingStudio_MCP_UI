@@ -45,6 +45,27 @@ html {
 
 #mcp-ui-root {
   background: transparent;
+  --mcp-ui-display-mode: inline;
+}
+
+html[data-mcp-display-mode="fullscreen"] #mcp-ui-root,
+html.mcp-display-mode-fullscreen #mcp-ui-root,
+#mcp-ui-root[data-mcp-display-mode="fullscreen"],
+#mcp-ui-root.mcp-display-mode-fullscreen {
+  --mcp-ui-display-mode: fullscreen;
+}
+
+html[data-mcp-display-mode="inline"] #mcp-ui-root,
+html.mcp-display-mode-inline #mcp-ui-root,
+#mcp-ui-root[data-mcp-display-mode="inline"],
+#mcp-ui-root.mcp-display-mode-inline {
+  --mcp-ui-display-mode: inline;
+}
+
+@media (min-height: 36rem) {
+  html:not([data-mcp-display-mode="inline"]):not(.mcp-display-mode-inline) #mcp-ui-root {
+    --mcp-ui-display-mode: fullscreen;
+  }
 }
 
 #mcp-ui-root:not(:has(> :is([class*="card-background-color"], [class*="card-background-muted-color"]):only-child)) {

@@ -119,4 +119,26 @@ class RegistryTest < Minitest::Test
     end
     assert_match(/already registered/, error.message)
   end
+
+  def test_stylesheet_is_part_of_the_reload_contract
+    RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: PreviewComponent,
+      stylesheet: "/tmp/widget.css"
+    )
+    RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: PreviewComponent,
+      stylesheet: "/tmp/widget.css"
+    )
+
+    error = assert_raises(RecordingStudio::MCP_UI::DuplicateWidgetError) do
+      RecordingStudio::MCP_UI.register(
+        "projects.preview",
+        component: PreviewComponent,
+        stylesheet: ["/tmp/widget.css", "/tmp/extra.css"]
+      )
+    end
+    assert_match(/already registered/, error.message)
+  end
 end

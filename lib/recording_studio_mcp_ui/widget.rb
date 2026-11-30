@@ -10,7 +10,7 @@ module RecordingStudio
       MIME_TYPE = "text/html;profile=mcp-app"
 
       attr_reader :id, :component, :description, :mode, :version, :actions, :available_if,
-                  :resource_domains
+                  :resource_domains, :stylesheets
 
       def initialize(**attributes)
         @id = attributes.fetch(:id).to_s
@@ -21,6 +21,7 @@ module RecordingStudio
         @actions = normalize_actions(attributes[:actions])
         @available_if = attributes[:available_if]
         @resource_domains = Configuration.https_origins(attributes[:resource_domains])
+        @stylesheets = normalize_stylesheets(attributes[:stylesheet])
         validate!
       end
 
@@ -52,10 +53,10 @@ module RecordingStudio
 
       def same_contract?(other)
         [
-          id, description, mode, version, actions, resource_domains, component_name
+          id, description, mode, version, actions, resource_domains, stylesheets, component_name
         ] == [
           other.id, other.description, other.mode, other.version, other.actions,
-          other.resource_domains, other.component_name
+          other.resource_domains, other.stylesheets, other.component_name
         ]
       end
 
@@ -68,6 +69,14 @@ module RecordingStudio
       def normalize_actions(value)
         Hash(value).each_with_object({}) do |(alias_name, api_action), memo|
           memo[alias_name.to_s] = api_action.to_s
+        end
+      end
+
+      def normalize_stylesheets(value)
+        Array(value).filter_map do |path|
+          next if path.blank?
+
+          path.to_s
         end
       end
 

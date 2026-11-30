@@ -33,14 +33,14 @@ module RecordingStudio
       private
 
       def document_html(inner_html, data)
-        "#{doctype}#{head_html}#{body_html(inner_html, data)}"
+        "#{doctype}#{head_html(inner_html)}#{body_html(inner_html, data)}"
       end
 
       def doctype
         %(<!DOCTYPE html>\n<html lang="en" data-theme="rounded">\n)
       end
 
-      def head_html
+      def head_html(inner_html)
         title = ERB::Util.html_escape(@widget.id)
         <<~HTML
           <head>
@@ -48,7 +48,7 @@ module RecordingStudio
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta http-equiv="Content-Security-Policy" content="#{CSP}">
             <title>#{title}</title>
-            <style>#{Assets.css}</style>
+            <style>#{Assets.css(html: inner_html, widget: @widget)}</style>
           </head>
         HTML
       end

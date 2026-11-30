@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.8.6"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.9.0"
 ```
 
 ```bash
@@ -41,7 +41,8 @@ RecordingStudio::MCP_UI.register(
   description: "Displays a press kit",
   mode: :read,
   version: "1.0.0",
-  resource_domains: ["https://cdn.example.com"]
+  resource_domains: ["https://cdn.example.com"],
+  stylesheet: Presskits::Engine.root.join("app/assets/stylesheets/presskits_mcp_card.css")
 )
 
 RecordingStudio::MCP_UI.register(
@@ -118,7 +119,8 @@ A compact widget can ask the host for a larger view. Mark the control and let bo
 - `[data-mcp-expand]` on a clickable control requests `fullscreen`.
 - After start, and when the host sends `ui/notifications/host-context-changed`, the runtime writes `data-mcp-display-mode` and a `mcp-display-mode-*` class on `html` and `#mcp-ui-root`.
 - Listen for `mcp-display-mode` on `document`, or use `mcpUI.onDisplayMode`.
-- Show compact markup when the mode is `inline`, and the detail markup when it is `fullscreen`.
+- `#mcp-ui-root` also sets `--mcp-ui-display-mode` to `inline` or `fullscreen`. When the host never paints those attributes, a `min-height: 36rem` query sets the variable to `fullscreen` unless the root is already marked inline.
+- Show compact markup when the mode is `inline`, and the detail markup when it is `fullscreen`. Do not hide the fullscreen layout using only the JS-set class. Also match `--mcp-ui-display-mode` or the min-height fallback.
 - Collapse back with `mcpUI.requestDisplayMode("inline")`, or let the host close fullscreen with its own control.
 
 When the host does not list the mode in `availableDisplayModes`, the click does nothing and the widget stays inline. Do not detect hosts or add `_meta` keys.
@@ -170,11 +172,12 @@ Package an empty node. The tool result fills it at runtime. Packaged JSON keeps 
 `RecordingStudio::MCP_UI::Packager` inlines:
 
 1. `app/assets/stylesheets/recording_studio_mcp_ui/widget.css`
-2. FlatPack `variables.css` and `application.css` from `FlatPack::Engine` when that gem is installed. `application.css` `@import`s do not load in the iframe. Keep `compiled_css_path` pointed at a Tailwind build that scans widget gem components — that is the FlatPack-styled widget stylesheet.
-3. Host CSS from `configuration.compiled_css_path` — one local path or an array of local paths, in order (dummy uses Tailwind then `app/assets/stylesheets/mcp_ui_widget.css`). Required for FlatPack utility classes.
-4. The official SDK IIFE (`vendor/ext-apps.iife.js`)
-5. The host's prebuilt widget script from `configuration.widget_script_path`, when that file exists
-6. `runtime.js`, `controllers/editor_controller.js`, and `boot.js`
+2. FlatPack `variables.css` in full, then the rules in `application.css` whose selectors the rendered widget uses. `@import` in `application.css` does not load in the iframe and is dropped.
+3. Host CSS from `configuration.compiled_css_path` — one local path or an array of local paths, in order (dummy uses Tailwind then `app/assets/stylesheets/mcp_ui_widget.css`). Only rules the widget HTML uses are kept, so a full Tailwind build is not copied into every resource.
+4. Optional `stylesheet:` files from `register`. Those files are not purged. Later files win. Missing paths log a warning and are skipped.
+5. The official SDK IIFE (`vendor/ext-apps.iife.js`)
+6. The host's prebuilt widget script from `configuration.widget_script_path`, when that file exists
+7. `runtime.js`, `controllers/editor_controller.js`, and `boot.js`
 
 Host CSS and the widget script are read from disk at package time. A missing CSS path is skipped. A configured `widget_script_path` that is not a file logs a warning and is skipped. `nil` leaves the script out and stays quiet. Do not pass URLs; CSP allows only inline style and script.
 
@@ -267,7 +270,7 @@ RecordingStudio::MCP_UI.configure do |config|
 end
 ```
 
-`compiled_css_path` is required for FlatPack-styled widgets. Point it at a Tailwind build whose content globs scan every widget gem's ViewComponents. Inlined FlatPack `variables.css` supplies tokens; Tailwind utilities still come from that host build. Missing files log a warning and are skipped. Later files win. To keep a compiled app stylesheet and still tweak the widget, pass both:
+`compiled_css_path` is required for FlatPack-styled widgets. Point it at a Tailwind build whose content globs scan every widget gem's ViewComponents. The packager copies only the utilities that appear in that widget's HTML. Inlined FlatPack `variables.css` supplies tokens. Missing files log a warning and are skipped. Later files win. A gem that ships its own widget CSS should pass `stylesheet:` on `register` instead of asking the host to inline a second full sheet. To keep a compiled app stylesheet and still tweak the widget, pass both:
 
 ```ruby
 config.compiled_css_path = [
