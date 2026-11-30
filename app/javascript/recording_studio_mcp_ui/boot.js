@@ -187,7 +187,10 @@
       var el = document.createElement(tag);
       if (tag === "a" && source.getAttribute) {
         var href = root.mcpUI.httpsUrl(source.getAttribute("href"));
-        if (href && el.setAttribute) el.setAttribute("href", href);
+        if (href && el.setAttribute) {
+          el.setAttribute("href", href);
+          el.setAttribute("data-mcp-link", "");
+        }
       }
       childList(source).forEach(function (child) {
         appendNode(el, copySafe(child));

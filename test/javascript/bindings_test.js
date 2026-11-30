@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { attachMockHost } = require("./mcp_apps_host_mock");
 
 const ENGINE_JS = path.join(__dirname, "../../app/javascript/recording_studio_mcp_ui");
 
@@ -18,6 +19,7 @@ function createNode(nodeType, tagName) {
     attrs: {},
     children: [],
     parentNode: null,
+    style: {},
     _text: "",
     get nodeValue() {
       return nodeType === 3 ? node._text : null;
@@ -121,6 +123,9 @@ function createNode(nodeType, tagName) {
       if (index !== -1) node.children.splice(index, 1);
       child.parentNode = null;
       return child;
+    },
+    getBoundingClientRect() {
+      return { height: 100, width: 400 };
     },
     get firstChild() {
       return node.children[0] || null;
@@ -284,8 +289,9 @@ function createElement(tag) {
   return createNode(1, String(tag).toUpperCase());
 }
 
-function bindingWindow(config, extraNodes) {
+function bindingWindow(config, extraNodes, extras) {
   extraNodes = extraNodes || [];
+  extras = extras || {};
   const documentElement = createElement("html");
   const body = createElement("body");
   const root = createElement("div");
@@ -298,13 +304,24 @@ function bindingWindow(config, extraNodes) {
     URL,
     Promise,
     console,
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+    innerWidth: 400,
+    location: { origin: "https://example.test", pathname: "/", search: "" },
+    postMessage() {},
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    requestAnimationFrame(fn) { fn(); },
     CustomEvent: class CustomEvent {
       constructor(type, init) {
         this.type = type;
         this.detail = init && init.detail;
       }
     },
-    DOMParser: TestDOMParser,
+    DOMParser: extras.DOMParser || TestDOMParser,
     document: {
       readyState: "complete",
       documentElement,
@@ -324,7 +341,10 @@ function bindingWindow(config, extraNodes) {
         });
         return found;
       },
-      addEventListener() {},
+      addEventListener(type, fn) {
+        if (!extras.listeners) return;
+        (extras.listeners[type] = extras.listeners[type] || []).push(fn);
+      },
       dispatchEvent() { return true; }
     }
   };
@@ -336,9 +356,12 @@ function bindingWindow(config, extraNodes) {
   return windowLike;
 }
 
-function loadEngine(windowLike) {
+function loadEngine(windowLike, { sdk = false } = {}) {
+  const files = [];
+  if (sdk) files.push("vendor/ext-apps.iife.js");
+  files.push("runtime.js", "boot.js");
   const context = vm.createContext(windowLike);
-  ["runtime.js", "boot.js"].forEach((file) => {
+  files.forEach((file) => {
     vm.runInContext(
       fs.readFileSync(path.join(ENGINE_JS, file), "utf8"),
       context,
@@ -346,6 +369,54 @@ function loadEngine(windowLike) {
     );
   });
   return context;
+}
+
+function dispatchClick(listeners, target) {
+  const event = {
+    target,
+    prevented: false,
+    preventDefault() { event.prevented = true; }
+  };
+  (listeners.click || []).forEach((fn) => fn(event));
+  return event;
+}
+
+function firstTag(node, tag) {
+  let found = null;
+  walkChildren(node, (child) => {
+    if (!found && child.tagName === tag) found = child;
+  });
+  return found;
+}
+
+function realDOMParserCtor() {
+  const loaders = {
+    linkedom(mod) {
+      const parsed = mod.parseHTML("<!doctype html><html><body></body></html>");
+      return parsed.window && parsed.window.DOMParser;
+    },
+    jsdom(mod) {
+      const dom = new mod.JSDOM("<!doctype html><html><body></body></html>");
+      return dom.window && dom.window.DOMParser;
+    },
+    "happy-dom"(mod) {
+      const win = new mod.Window();
+      return win.DOMParser;
+    }
+  };
+  for (const name of Object.keys(loaders)) {
+    let mod;
+    try {
+      mod = require(name);
+    } catch (error) {
+      continue;
+    }
+    try {
+      const Ctor = loaders[name](mod);
+      if (typeof Ctor === "function") return Ctor;
+    } catch (error) {}
+  }
+  return null;
 }
 
 function flush() {
@@ -812,6 +883,7 @@ test("data-mcp-html-field keeps allowlisted markup and drops hostile input", asy
   });
   assert.equal(anchors.length, 1);
   assert.equal(anchors[0].getAttribute("href"), "https://cdn.example/page");
+  assert.equal(anchors[0].getAttribute("data-mcp-link"), "");
   assert.equal(node.children[0].textContent, "Show");
   assert.equal(node.children[1].textContent, "Hello band and crew");
   assert.ok(!descendantAttrNames(node).includes("style"));
@@ -859,6 +931,7 @@ test("data-mcp-html-field keeps allowlisted markup and drops hostile input", asy
     walkChildren(node, (child) => {
       if (child.nodeType === 1) {
         assert.equal(child.getAttribute("href"), null, key);
+        assert.equal(child.getAttribute("data-mcp-link"), null, key);
         assert.ok(!/javascript:|data:|vbscript:/i.test(child.textContent), key);
       }
     });
@@ -907,4 +980,82 @@ test("data-mcp-html-field keeps allowlisted markup and drops hostile input", asy
 
   ctx.mcpUI.applyData({ body: 12 });
   assert.equal(node.textContent, "hello world");
+});
+
+test("a sanitized rich-text link click opens through mcpUI and a dropped href has no data-mcp-link", async () => {
+  const node = htmlNode("body");
+  const listeners = {};
+  const opened = [];
+  const windowLike = bindingWindow(
+    { widgetId: "generic.preview", data: {} },
+    [node],
+    { listeners }
+  );
+  attachMockHost(windowLike, {
+    onOpenLink(params) {
+      opened.push(params);
+      return {};
+    }
+  });
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  ctx.mcpUI.applyData({
+    body: '<p>Visit <a href="https://cdn.example/page">here</a></p>'
+  });
+  const kept = firstTag(node, "A");
+  assert.ok(kept);
+  assert.equal(kept.getAttribute("href"), "https://cdn.example/page");
+  assert.equal(kept.getAttribute("data-mcp-link"), "");
+
+  const mcpOpened = [];
+  const originalOpenLink = ctx.mcpUI.openLink;
+  ctx.mcpUI.openLink = function (url) {
+    mcpOpened.push(url);
+    return originalOpenLink.call(ctx.mcpUI, url);
+  };
+
+  const event = dispatchClick(listeners, kept);
+  await flush();
+  assert.equal(event.prevented, true);
+  assert.deepEqual(mcpOpened, ["https://cdn.example/page"]);
+  assert.deepEqual(opened.map((params) => params.url), ["https://cdn.example/page"]);
+
+  ctx.mcpUI.applyData({ body: '<a href="javascript:alert(1)">x</a>' });
+  const dropped = firstTag(node, "A");
+  assert.ok(dropped);
+  assert.equal(dropped.getAttribute("href"), null);
+  assert.equal(dropped.getAttribute("data-mcp-link"), null);
+  const skipped = dispatchClick(listeners, dropped);
+  await flush();
+  assert.equal(skipped.prevented, false);
+  assert.equal(opened.length, 1);
+});
+
+const RealDOMParser = realDOMParserCtor();
+(RealDOMParser ? test : test.skip)("html sanitizer drops hostile input through a real DOMParser", async () => {
+  const node = htmlNode("body");
+  const windowLike = bindingWindow(
+    { widgetId: "generic.preview", data: {} },
+    [node],
+    { DOMParser: RealDOMParser }
+  );
+  const ctx = loadEngine(windowLike);
+  await flush();
+
+  ctx.mcpUI.applyData({
+    body: '<p>ok</p><script>alert(1)</script><a href="javascript:alert(1)">x</a><a href="https://cdn.example/ok">safe</a>'
+  });
+  assert.ok(!descendantTags(node).includes("SCRIPT"));
+  const anchors = [];
+  walkChildren(node, (child) => {
+    if (child.tagName === "A") anchors.push(child);
+  });
+  assert.equal(anchors.length, 2);
+  assert.equal(anchors[0].getAttribute("href"), null);
+  assert.equal(anchors[0].getAttribute("data-mcp-link"), null);
+  assert.equal(anchors[1].getAttribute("href"), "https://cdn.example/ok");
+  assert.equal(anchors[1].getAttribute("data-mcp-link"), "");
+  assert.ok(node.textContent.includes("ok"));
+  assert.ok(node.textContent.includes("safe"));
 });

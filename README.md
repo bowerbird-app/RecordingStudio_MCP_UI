@@ -161,7 +161,7 @@ A nested `<template data-mcp-list-field>` lives inside the row. Inner bindings r
 
 Mark a node with `data-mcp-html-field="body"`. Each data update parses the string in an inert document (`DOMParser`, or a `<template>` if that constructor is missing), then copies allowlisted nodes into the live element. The binder never assigns `innerHTML` on the live node.
 
-Allowed tags are `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`, `h2`, `h3`, `h4`, and `blockquote`. On `a`, only `href` is kept, and only when `mcpUI.httpsUrl` accepts it (absolute `https:` with no credentials). Every other attribute is stripped. `script`, `style`, `iframe`, `object`, `embed`, `svg`, `math`, `template`, `form`, `input`, and other dropped tags are removed with their content. Unknown tags unwrap to their children. Non-string values leave the node unchanged.
+Allowed tags are `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`, `h2`, `h3`, `h4`, and `blockquote`. On `a`, only `href` is kept, and only when `mcpUI.httpsUrl` accepts it (absolute `https:` with no credentials). A kept https `href` also gets empty `data-mcp-link`, so a click calls `mcpUI.openLink` with that href. Every other attribute is stripped. `script`, `style`, `iframe`, `object`, `embed`, `svg`, `math`, `template`, `form`, `input`, and other dropped tags are removed with their content. Unknown tags unwrap to their children. Non-string values leave the node unchanged.
 
 Package an empty node. The tool result fills it at runtime. Packaged JSON keeps the original string. Sanitizing happens in the widget, not in `Packager`.
 
