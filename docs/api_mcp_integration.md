@@ -102,6 +102,8 @@ A tool result that opens or updates a widget uses this shape in `structuredConte
 
 The view unwraps `data` when present and treats `contextUpdate` as the optional model-context string (camelCase, not `context_update`). Editor fields re-bind from that record only when data changes, not when the form is marked dirty.
 
+A packaged widget may ship empty `data` and bind the record at runtime. `data-mcp-text`, `data-mcp-link-field`, and `data-mcp-src-field` take a dotted field path. `data-mcp-src-field` on `<img>` writes `src` only for absolute `https:` URLs. `<template data-mcp-list-field>` clones once per array item. Text uses `textContent`. This gem does not include press-kit screens.
+
 ### 3. Visibility
 
 ```ruby
@@ -121,7 +123,7 @@ Keep structured tool results. If the client cannot load `ui://` resources, retur
 
 ### 5. Official MCP Apps SDK
 
-Hosts and views use the official MCP Apps SDK (`@modelcontextprotocol/ext-apps`). This gem vendors the published View SDK and uses `App.connect`, `App.callServerTool`, `App.updateModelContext`, `App.openLink`, `App.requestDisplayMode`, `App.getHostContext`, and `App.onhostcontextchanged`. `App.openLink({ url })` is the `ui/open-link` request. Widget code calls `mcpUI.openLink`, which allows only absolute `http:` and `https:` URLs. `App.requestDisplayMode({ mode })` is the `ui/request-display-mode` request. Widget code calls `mcpUI.requestDisplayMode`, or a click on `[data-mcp-expand]` requests `fullscreen`. The runtime paints the host mode from `hostContext.displayMode` and host-context-changed notifications. When the host omits display modes, the call is a no-op and the widget stays inline. Do not add client sniffing, per-host branches, host-specific `_meta` keys, or protocol workarounds. If a client cannot render `text/html;profile=mcp-app`, return the structured tool result.
+Hosts and views use the official MCP Apps SDK (`@modelcontextprotocol/ext-apps`). This gem vendors the published View SDK and uses `App.connect`, `App.callServerTool`, `App.updateModelContext`, `App.openLink`, `App.requestDisplayMode`, `App.getHostContext`, and `App.onhostcontextchanged`. `App.openLink({ url })` is the `ui/open-link` request. Widget code calls `mcpUI.openLink`, which allows only absolute `http:` and `https:` URLs. `App.requestDisplayMode({ mode })` is the `ui/request-display-mode` request. Widget code calls `mcpUI.requestDisplayMode`, or a click on `[data-mcp-expand]` requests `fullscreen`. The runtime paints the host mode from `hostContext.displayMode` and host-context-changed notifications. When the host does not list the mode in `availableDisplayModes`, the call is a no-op and the widget stays inline. Do not add client sniffing, per-host branches, host-specific `_meta` keys, or protocol workarounds. If a client cannot render `text/html;profile=mcp-app`, return the structured tool result.
 
 ## Circular dependencies
 

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-11-30
+
+### Added
+- `data-mcp-src-field` on an `<img>` copies an absolute `https:` URL from widget data into `src` after start and on each data update. Nested paths use dots (`hero.image_url`). `http:`, `javascript:`, `data:`, `blob:`, relative, protocol-relative, malformed, whitespace-padded, credentialed, and non-string values clear `src` and do not throw.
+- `<template data-mcp-list-field="credits">` clones its content once per array item. Bindings inside the clone read that item. Missing, empty, and non-array values render no copies. Nested lists are not supported. Text uses `textContent`. Images use the same https-only rule.
+- `data-mcp-text` and `data-mcp-link-field` resolve the same dotted paths.
+
+### Upgrade notes
+- No register or package API change, and CSP is unchanged. Package a widget with empty `data` and mark images or list templates with the attributes above. The tool result fills them at runtime. Do not ship press-kit markup from this gem.
+- `ownValue` now reads dotted keys as paths (`hero.title`) and counts only own properties for the existing `data-mcp-text` and `data-mcp-link-field` bindings. Nested lists are not supported.
+
 ## [0.8.3] - 2026-11-30
 
 ### Added
@@ -196,7 +207,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.0...v0.8.2
 [0.8.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.7.1...v0.8.0

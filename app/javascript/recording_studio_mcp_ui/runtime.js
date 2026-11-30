@@ -226,6 +226,18 @@
         listeners = listeners.filter(function (item) { return item !== listener; });
       };
     },
+    httpsUrl: function (value) {
+      var href = absoluteHttpUrl(value);
+      if (!href || href.indexOf("https:") !== 0) return null;
+      var url;
+      try {
+        url = new URL(href);
+      } catch (error) {
+        return null;
+      }
+      if (url.username || url.password) return null;
+      return href;
+    },
     applyData: function (next) {
       dirty = false;
       setData(next);

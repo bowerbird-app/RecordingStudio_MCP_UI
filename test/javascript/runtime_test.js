@@ -40,6 +40,8 @@ function fakeDocument(config, extras) {
       if (selector === "[data-mcp-text]") return extras.textNodes || [];
       if (selector === "[data-controller~='mcp-editor']") return extras.editorRoots || [];
       if (selector === "[data-mcp-link-field]") return extras.linkFields || [];
+      if (selector === "[data-mcp-src-field]") return extras.srcFields || [];
+      if (selector === "[data-mcp-list-field]") return extras.listFields || [];
       return [];
     },
     addEventListener(type, fn) {
