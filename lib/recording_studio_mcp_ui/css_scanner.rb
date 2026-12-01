@@ -1,143 +1,208 @@
 # frozen_string_literal: true
 
+require "strscan"
+
 module RecordingStudio
   module McpUi
     class CssScanner
       Rule = Struct.new(:prelude, :body, :at_rule, keyword_init: true)
+      OPENERS = %w[{ ;].freeze
+      QUOTES = %w[" '].freeze
 
       def initialize(css)
         @css = css.to_s
       end
 
       def rules
-        parse(@css)
+        Parser.new(@css).rules
       end
 
-      private
-
-      def parse(css)
-        rules = []
-        i = 0
-        length = css.length
-        while i < length
-          i = skip_noise(css, i)
-          break if i >= length
-
-          if css[i] == "@"
-            rule, i = read_at_rule(css, i)
-          else
-            rule, i = read_style_rule(css, i)
-          end
-          rules << rule if rule
+      class Cursor
+        def initialize(css)
+          @bytes = css.to_s.b
+          @scanner = StringScanner.new(@bytes)
         end
-        rules
-      end
 
-      def skip_noise(css, index)
-        length = css.length
-        while index < length
-          if css[index] == "/" && css[index + 1] == "*"
-            stop = css.index("*/", index + 2)
-            return length unless stop
-
-            index = stop + 2
-          elsif css[index].match?(/\s/)
-            index += 1
-          else
-            break
-          end
+        def eos?
+          @scanner.eos?
         end
-        index
-      end
 
-      def read_at_rule(css, index)
-        prelude, index = read_until_brace_or_semicolon(css, index)
-        return [nil, index] if prelude.nil?
-
-        if css[index] == ";"
-          [Rule.new(prelude: prelude, body: nil, at_rule: true), index + 1]
-        else
-          body, index = read_block(css, index)
-          [Rule.new(prelude: prelude, body: body, at_rule: true), index]
+        def peek
+          @scanner.peek(1)
         end
-      end
 
-      def read_style_rule(css, index)
-        prelude, index = read_until_brace_or_semicolon(css, index)
-        return [nil, index] if prelude.nil?
-        return [nil, index + 1] if css[index] == ";"
-        return [nil, index] unless css[index] == "{"
+        def peek2
+          @scanner.peek(2)
+        end
 
-        body, index = read_block(css, index)
-        [Rule.new(prelude: prelude, body: body, at_rule: false), index]
-      end
+        def read_byte
+          @scanner.get_byte
+        end
 
-      def read_until_brace_or_semicolon(css, index)
-        start = index
-        index = skip_string_and_comments(css, index) { |ch| ch != "{" && ch != ";" }
-        return [nil, index] if index >= css.length
+        def pos
+          @scanner.pos
+        end
 
-        [css[start...index], index]
-      end
+        def skip_noise
+          loop do
+            @scanner.skip(/[ \t\r\n\f]+/)
+            break unless comment_start?
 
-      def read_block(css, index)
-        return ["", index] unless css[index] == "{"
-
-        index += 1
-        start = index
-        depth = 1
-        length = css.length
-        while index < length && depth.positive?
-          ch = css[index]
-          if ch == "/" && css[index + 1] == "*"
-            stop = css.index("*/", index + 2)
-            index = stop ? stop + 2 : length
-          elsif %w[" '].include?(ch)
-            index = skip_string(css, index)
-          elsif ch == "{"
-            depth += 1
-            index += 1
-          elsif ch == "}"
-            depth -= 1
-            index += 1
-          else
-            index += 1
+            skip_comment
           end
         end
-        stop = depth.zero? ? index - 1 : index
-        [css[start...stop], index]
-      end
 
-      def skip_string_and_comments(css, index)
-        length = css.length
-        while index < length
-          ch = css[index]
-          if ch == "/" && css[index + 1] == "*"
-            stop = css.index("*/", index + 2)
-            index = stop ? stop + 2 : length
-          elsif %w[" '].include?(ch)
-            index = skip_string(css, index)
-          elsif yield(ch)
-            index += 1
+        def skipped_comment_or_string?
+          if comment_start?
+            skip_comment
+            true
+          elsif quote?
+            skip_string
+            true
           else
-            break
+            false
           end
         end
-        index
+
+        def skip_until_open
+          until eos?
+            next if skipped_comment_or_string?
+            break if OPENERS.include?(peek)
+
+            @scanner.pos += 1
+          end
+        end
+
+        def skip_comment
+          @scanner.skip_until(%r{\*/}) || @scanner.terminate
+        end
+
+        def slice(start, stop)
+          return if start >= @bytes.bytesize || stop > @bytes.bytesize
+          return utf8("") if stop < start
+
+          utf8(@bytes.byteslice(start, stop - start))
+        end
+
+        def slice_body(start)
+          stop = pos
+          stop -= 1 if stop.positive? && @bytes.getbyte(stop - 1) == 125
+          slice(start, stop) || utf8("")
+        end
+
+        private
+
+        def comment_start?
+          peek2 == "/*"
+        end
+
+        def quote?
+          QUOTES.include?(peek)
+        end
+
+        def skip_string
+          quote = read_byte
+          consume_string(quote) if quote
+        end
+
+        def consume_string(quote)
+          until eos?
+            char = read_byte
+            break if char == quote
+
+            read_byte if char == "\\"
+          end
+        end
+
+        def utf8(bytes)
+          bytes.to_s.dup.force_encoding(Encoding::UTF_8)
+        end
       end
 
-      def skip_string(css, index)
-        quote = css[index]
-        index += 1
-        length = css.length
-        while index < length
-          ch = css[index]
-          break if ch == quote
-
-          index += 1 if ch == "\\"
-          index += 1
+      class Parser
+        def initialize(css)
+          @cursor = Cursor.new(css)
         end
-        index < length ? index + 1 : index
+
+        def rules
+          collected = []
+          until @cursor.eos?
+            @cursor.skip_noise
+            break if @cursor.eos?
+
+            rule = next_rule
+            collected << rule if rule
+          end
+          collected
+        end
+
+        private
+
+        def next_rule
+          @cursor.peek == "@" ? read_at_rule : read_style_rule
+        end
+
+        def read_at_rule
+          prelude = read_prelude
+          return if prelude.nil?
+
+          finish_at_rule(prelude)
+        end
+
+        def finish_at_rule(prelude)
+          if @cursor.peek == ";"
+            @cursor.read_byte
+            Rule.new(prelude: prelude, body: nil, at_rule: true)
+          else
+            Rule.new(prelude: prelude, body: read_block, at_rule: true)
+          end
+        end
+
+        def read_style_rule
+          prelude = read_prelude
+          return if prelude.nil?
+          return skip_semicolon if @cursor.peek == ";"
+          return unless @cursor.peek == "{"
+
+          Rule.new(prelude: prelude, body: read_block, at_rule: false)
+        end
+
+        def skip_semicolon
+          @cursor.read_byte
+          nil
+        end
+
+        def read_prelude
+          start = @cursor.pos
+          @cursor.skip_until_open
+          return if @cursor.eos?
+
+          @cursor.slice(start, @cursor.pos)
+        end
+
+        def read_block
+          return @cursor.slice(0, 0) unless @cursor.peek == "{"
+
+          @cursor.read_byte
+          start = @cursor.pos
+          close_block
+          @cursor.slice_body(start)
+        end
+
+        def close_block
+          depth = 1
+          depth = step_block(depth) while !@cursor.eos? && depth.positive?
+        end
+
+        def step_block(depth)
+          return depth if @cursor.skipped_comment_or_string?
+
+          char = @cursor.read_byte
+          return depth + 1 if char == "{"
+          return depth - 1 if char == "}"
+
+          depth
+        end
       end
     end
   end

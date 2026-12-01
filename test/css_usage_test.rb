@@ -56,4 +56,81 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[data-mcp-expand]"
     refute_includes filtered, "[data-other]"
   end
+
+  def test_keeps_runtime_and_sanitize_selectors_without_html
+    css = <<~CSS
+      .hidden { display: none; }
+      [hidden] { display: none; }
+      [data-mcp-link] { cursor: pointer; }
+      [data-mcp-list-item] { list-style: none; }
+      [data-kind] { color: blue; }
+      [data-state] { color: green; }
+      [data-mcp-display-mode] { display: block; }
+      .mcp-display-mode-inline { min-height: 1px; }
+      .mcp-display-mode-fullscreen { min-height: 2px; }
+      .is-saving { opacity: 0.5; }
+      .is-dirty { outline: 1px solid red; }
+      .is-open { display: block; }
+      a { color: inherit; }
+      strong { font-weight: 600; }
+      ol, ul { margin: 0; }
+      .never-runtime { color: red; }
+    CSS
+
+    filtered = RecordingStudio::McpUi::CssUsage.new("<div></div>").filter(css)
+
+    assert_includes filtered, ".hidden"
+    assert_includes filtered, "[hidden]"
+    assert_includes filtered, "[data-mcp-link]"
+    assert_includes filtered, "[data-mcp-list-item]"
+    assert_includes filtered, "[data-kind]"
+    assert_includes filtered, "[data-state]"
+    assert_includes filtered, "[data-mcp-display-mode]"
+    assert_includes filtered, ".mcp-display-mode-inline"
+    assert_includes filtered, ".mcp-display-mode-fullscreen"
+    assert_includes filtered, ".is-saving"
+    assert_includes filtered, ".is-dirty"
+    assert_includes filtered, ".is-open"
+    assert_includes filtered, "a {"
+    assert_includes filtered, "strong {"
+    assert_includes filtered, "ol, ul"
+    refute_includes filtered, ".never-runtime"
+  end
+
+  def test_keeps_safelist_selectors
+    html = %(<div class="keep">x</div>)
+    css = ".keep{color:red}.widget-only:hover{color:blue}.gone{color:black}"
+
+    filtered = RecordingStudio::McpUi::CssUsage.new(html, safelist: [".widget-only:hover"]).filter(css)
+
+    assert_includes filtered, ".keep"
+    assert_includes filtered, ".widget-only:hover"
+    refute_includes filtered, ".gone"
+  end
+
+  def test_splits_selectors_on_top_level_commas_only
+    html = %(<div class="keep">x</div>)
+    css = ".keep:not(.gone, .other){color:red}.gone:not(.keep, .x){color:blue}"
+
+    filtered = RecordingStudio::McpUi::CssUsage.new(html).filter(css)
+
+    assert_includes filtered, ".keep:not(.gone, .other)"
+    refute_includes filtered, ".gone:not(.keep, .x)"
+  end
+
+  def test_filters_large_non_ascii_css_quickly
+    html = %(<p class="keep">x</p>)
+    used = ".keep{color:red}"
+    filler = ("/* → */.pad-#{'x' * 40}{margin:0}" * 9_000)
+    css = "#{used}#{filler}"
+    assert_operator css.bytesize, :>=, 500_000
+
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    filtered = RecordingStudio::McpUi::CssUsage.new(html).filter(css)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+    assert_includes filtered, ".keep{color:red}"
+    refute_includes filtered, ".pad-x"
+    assert_operator elapsed, :<, 2.0
+  end
 end

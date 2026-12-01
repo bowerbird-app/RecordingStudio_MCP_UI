@@ -365,6 +365,26 @@ class PackagerTest < Minitest::Test
     end
   end
 
+  def test_package_keeps_safelist_host_selectors
+    Dir.mktmpdir do |dir|
+      host_css = File.join(dir, "host.css")
+      File.write(host_css, ".pk-title{color:rgb(1, 1, 1)}.presskits-late-open{display:block}.gone{color:red}")
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = host_css
+      RecordingStudio::MCP_UI.reset_registry!
+      RecordingStudio::MCP_UI.register(
+        "presskits.card",
+        component: PresskitsLikeComponent,
+        safelist: [".presskits-late-open"]
+      )
+
+      document = RecordingStudio::MCP_UI.package("presskits.card", data: { title: "Spring" })
+
+      assert_includes document.html, ".pk-title{color:rgb(1, 1, 1)}"
+      assert_includes document.html, ".presskits-late-open{display:block}"
+      refute_includes document.html, ".gone{color:red}"
+    end
+  end
+
   def test_package_inlines_register_stylesheet_after_host_css
     Dir.mktmpdir do |dir|
       host_css = File.join(dir, "host.css")

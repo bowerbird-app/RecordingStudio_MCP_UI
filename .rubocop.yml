@@ -20,34 +20,16 @@ Layout/LineLength:
 Metrics/ClassLength:
   Exclude:
     - 'test/**/*'
-    - 'lib/recording_studio_mcp_ui/css_scanner.rb'
-    - 'lib/recording_studio_mcp_ui/css_usage.rb'
-    - 'lib/recording_studio_mcp_ui/assets.rb'
 
 Metrics/MethodLength:
   Exclude:
     - 'test/**/*'
     - 'lib/generators/**/*'
-    - 'lib/recording_studio_mcp_ui/css_scanner.rb'
-    - 'lib/recording_studio_mcp_ui/css_usage.rb'
 
 Metrics/AbcSize:
   Exclude:
     - 'test/**/*'
     - 'lib/generators/**/*'
-    - 'lib/recording_studio_mcp_ui/css_scanner.rb'
-    - 'lib/recording_studio_mcp_ui/css_usage.rb'
-    - 'lib/recording_studio_mcp_ui/widget.rb'
-
-Metrics/CyclomaticComplexity:
-  Exclude:
-    - 'lib/recording_studio_mcp_ui/css_scanner.rb'
-    - 'lib/recording_studio_mcp_ui/css_usage.rb'
-
-Metrics/PerceivedComplexity:
-  Exclude:
-    - 'lib/recording_studio_mcp_ui/css_scanner.rb'
-    - 'lib/recording_studio_mcp_ui/css_usage.rb'
 
 # Allow empty blocks in tests (common for stubs/mocks)
 Lint/EmptyBlock:

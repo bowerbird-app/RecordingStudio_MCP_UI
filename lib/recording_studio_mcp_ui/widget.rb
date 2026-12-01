@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "pathname"
+
 module RecordingStudio
   module McpUi
     class Widget
@@ -10,18 +12,12 @@ module RecordingStudio
       MIME_TYPE = "text/html;profile=mcp-app"
 
       attr_reader :id, :component, :description, :mode, :version, :actions, :available_if,
-                  :resource_domains, :stylesheets
+                  :resource_domains, :stylesheets, :safelist
 
       def initialize(**attributes)
-        @id = attributes.fetch(:id).to_s
-        @component = attributes.fetch(:component)
-        @description = attributes[:description]
-        @mode = (attributes[:mode] || :read).to_sym
-        @version = (attributes[:version] || "1.0.0").to_s
-        @actions = normalize_actions(attributes[:actions])
-        @available_if = attributes[:available_if]
-        @resource_domains = Configuration.https_origins(attributes[:resource_domains])
-        @stylesheets = normalize_stylesheets(attributes[:stylesheet])
+        assign_identity(attributes)
+        @stylesheets = Files.stylesheets(attributes[:stylesheet])
+        @safelist = Files.safelist(attributes[:safelist])
         validate!
       end
 
@@ -52,31 +48,35 @@ module RecordingStudio
       end
 
       def same_contract?(other)
-        [
-          id, description, mode, version, actions, resource_domains, stylesheets, component_name
-        ] == [
-          other.id, other.description, other.mode, other.version, other.actions,
-          other.resource_domains, other.stylesheets, other.component_name
-        ]
+        contract == other.contract
       end
 
       def component_name
         component.respond_to?(:name) ? component.name.to_s : component.to_s
       end
 
+      protected
+
+      def contract
+        [id, description, mode, version, actions, resource_domains, stylesheets, safelist, component_name]
+      end
+
       private
+
+      def assign_identity(attributes)
+        @id = attributes.fetch(:id).to_s
+        @component = attributes.fetch(:component)
+        @description = attributes[:description]
+        @mode = (attributes[:mode] || :read).to_sym
+        @version = (attributes[:version] || "1.0.0").to_s
+        @actions = normalize_actions(attributes[:actions])
+        @available_if = attributes[:available_if]
+        @resource_domains = Configuration.https_origins(attributes[:resource_domains])
+      end
 
       def normalize_actions(value)
         Hash(value).each_with_object({}) do |(alias_name, api_action), memo|
           memo[alias_name.to_s] = api_action.to_s
-        end
-      end
-
-      def normalize_stylesheets(value)
-        Array(value).filter_map do |path|
-          next if path.blank?
-
-          path.to_s
         end
       end
 
@@ -103,6 +103,47 @@ module RecordingStudio
         actions.each do |alias_name, api_action|
           raise InvalidWidgetError, "Invalid action alias: #{alias_name.inspect}" unless alias_name.match?(ACTION_ALIAS)
           raise InvalidWidgetError, "Invalid API action: #{api_action.inspect}" unless api_action.match?(API_ACTION)
+        end
+      end
+
+      class Files
+        def self.stylesheets(value)
+          Array(value).filter_map do |path|
+            next if path.blank?
+
+            expand(path.to_s)
+          end
+        end
+
+        def self.safelist(value)
+          Array(value).filter_map do |selector|
+            next if selector.blank?
+
+            selector.to_s.strip
+          end
+        end
+
+        def self.expand(path)
+          pathname = Pathname.new(path)
+          return pathname.to_s if pathname.absolute?
+
+          expand_relative(path)
+        end
+
+        def self.expand_relative(path)
+          root = rails_root
+          unless root
+            raise InvalidWidgetError,
+                  "Relative stylesheet #{path.inspect} is resolved from Rails.root, which is not available"
+          end
+
+          root.join(path).to_s
+        end
+
+        def self.rails_root
+          return unless defined?(Rails) && Rails.respond_to?(:root)
+
+          Rails.root
         end
       end
     end

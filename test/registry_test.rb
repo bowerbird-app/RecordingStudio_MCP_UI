@@ -141,4 +141,36 @@ class RegistryTest < Minitest::Test
     end
     assert_match(/already registered/, error.message)
   end
+
+  def test_safelist_is_part_of_the_reload_contract
+    RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: PreviewComponent,
+      safelist: [".is-open"]
+    )
+    RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: PreviewComponent,
+      safelist: [".is-open"]
+    )
+
+    error = assert_raises(RecordingStudio::MCP_UI::DuplicateWidgetError) do
+      RecordingStudio::MCP_UI.register(
+        "projects.preview",
+        component: PreviewComponent,
+        safelist: [".is-open", "[data-state='open']"]
+      )
+    end
+    assert_match(/already registered/, error.message)
+  end
+
+  def test_relative_stylesheet_expands_from_rails_root
+    widget = RecordingStudio::MCP_UI.register(
+      "projects.preview",
+      component: PreviewComponent,
+      stylesheet: "app/assets/stylesheets/mcp_ui_widget.css"
+    )
+
+    assert_equal [Rails.root.join("app/assets/stylesheets/mcp_ui_widget.css").to_s], widget.stylesheets
+  end
 end

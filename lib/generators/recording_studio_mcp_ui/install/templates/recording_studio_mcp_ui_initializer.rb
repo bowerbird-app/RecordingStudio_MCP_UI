@@ -10,6 +10,8 @@ RecordingStudio::MCP_UI.configure do |config|
   # scan every widget gem's components. Only selectors the widget HTML uses are
   # kept. Widget gems that ship their own sheet should pass stylesheet: on
   # register instead of relying on this file remaining un-purged.
+  # Relative stylesheet: paths on register resolve from Rails.root. Pass
+  # safelist: for extra selectors JavaScript may add after paint.
   #
   # Widget tokens (override in host CSS):
   #   --mcp-ui-background      (page, default: transparent)

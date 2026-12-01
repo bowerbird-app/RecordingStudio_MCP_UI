@@ -11,13 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Packaged documents no longer copy the host `compiled_css_path` or FlatPack `application.css` in full. The packager keeps `:root` / `html` / `body` / universal rules and selectors used by that widget's HTML. `@import` in those sheets is dropped. FlatPack `variables.css` and MCP UI `widget.css` stay complete.
-- `register` accepts optional `stylesheet:` (one local path or an array). Those files are inlined after the purged host CSS and are not purged. Missing paths warn once and are skipped. The path list is part of the reload contract.
+- `register` accepts optional `stylesheet:` (one local path or an array). Those files are inlined after the purged host CSS and are not purged. Relative paths resolve from `Rails.root`. Missing paths warn once and are skipped. The path list is part of the reload contract.
+- `register` accepts optional `safelist:` selectors that survive the trim. Runtime classes and attributes the packaged JS toggles (`hidden`, `[hidden]`, `data-mcp-link`, `data-mcp-list-item`, `data-kind`, `data-state`, `data-mcp-display-mode`, `mcp-display-mode-*`, `is-saving`, `is-dirty`, `is-open`) are always kept, along with sanitizer tags from `boot.js`.
 
 ### Added
 - `#mcp-ui-root` sets `--mcp-ui-display-mode` to `inline` or `fullscreen` from the JS-painted `data-mcp-display-mode` / `mcp-display-mode-*` hooks. When those attributes are absent, `@media (min-height: 36rem)` sets the variable to `fullscreen` unless the root is already marked inline.
 
 ### Upgrade notes
-- Default packaged HTML is smaller. Unused Tailwind utilities from `compiled_css_path` are no longer in the iframe. Hosts can keep pointing `compiled_css_path` at a full Tailwind build. Classes injected only by JavaScript after paint are not seen by the filter. Put those rules in `stylesheet:` on `register`.
+- Default packaged HTML is smaller. Unused Tailwind utilities from `compiled_css_path` are no longer in the iframe. Hosts can keep pointing `compiled_css_path` at a full Tailwind build. Classes injected only by JavaScript after paint are not seen by the HTML scan. Runtime state classes above are seeded. Put other late-painted rules in `stylesheet:` or `safelist:` on `register`.
 - Widget CSS that must always ship (Presskits compact/detail sheets) belongs in `stylesheet:`, not only in a `<style>` tag inside the component, if you want the packager to own it. Component `<style>` tags still work.
 - Fullscreen layout must not depend only on the JS-set class. Match `--mcp-ui-display-mode` or the min-height fallback as well. Presskits still owns its compact/detail display rules.
 

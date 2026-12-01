@@ -42,7 +42,8 @@ RecordingStudio::MCP_UI.register(
   mode: :read,
   version: "1.0.0",
   resource_domains: ["https://cdn.example.com"],
-  stylesheet: Presskits::Engine.root.join("app/assets/stylesheets/presskits_mcp_card.css")
+  stylesheet: Presskits::Engine.root.join("app/assets/stylesheets/presskits_mcp_card.css"),
+  safelist: [".presskits-mcp-card-detail"]
 )
 
 RecordingStudio::MCP_UI.register(
@@ -119,8 +120,18 @@ A compact widget can ask the host for a larger view. Mark the control and let bo
 - `[data-mcp-expand]` on a clickable control requests `fullscreen`.
 - After start, and when the host sends `ui/notifications/host-context-changed`, the runtime writes `data-mcp-display-mode` and a `mcp-display-mode-*` class on `html` and `#mcp-ui-root`.
 - Listen for `mcp-display-mode` on `document`, or use `mcpUI.onDisplayMode`.
-- `#mcp-ui-root` also sets `--mcp-ui-display-mode` to `inline` or `fullscreen`. When the host never paints those attributes, a `min-height: 36rem` query sets the variable to `fullscreen` unless the root is already marked inline.
-- Show compact markup when the mode is `inline`, and the detail markup when it is `fullscreen`. Do not hide the fullscreen layout using only the JS-set class. Also match `--mcp-ui-display-mode` or the min-height fallback.
+- JS writes `data-mcp-display-mode` and `mcp-display-mode-*` on `html` and `#mcp-ui-root`. It does not set `--mcp-ui-display-mode`. `widget.css` maps those hooks onto the variable, and a `min-height: 36rem` query sets it to `fullscreen` unless the root is already marked inline.
+- Show compact markup when the mode is `inline`, and the detail markup when it is `fullscreen`. Do not hide the fullscreen layout using only the JS-set class. Branch on the variable:
+
+```css
+.presskits-mcp-card-compact { display: block; }
+.presskits-mcp-card-detail { display: none; }
+
+@container style(--mcp-ui-display-mode: fullscreen) {
+  .presskits-mcp-card-compact { display: none; }
+  .presskits-mcp-card-detail { display: block; }
+}
+```
 - Collapse back with `mcpUI.requestDisplayMode("inline")`, or let the host close fullscreen with its own control.
 
 When the host does not list the mode in `availableDisplayModes`, the click does nothing and the widget stays inline. Do not detect hosts or add `_meta` keys.
@@ -174,7 +185,7 @@ Package an empty node. The tool result fills it at runtime. Packaged JSON keeps 
 1. `app/assets/stylesheets/recording_studio_mcp_ui/widget.css`
 2. FlatPack `variables.css` in full, then the rules in `application.css` whose selectors the rendered widget uses. `@import` in `application.css` does not load in the iframe and is dropped.
 3. Host CSS from `configuration.compiled_css_path` — one local path or an array of local paths, in order (dummy uses Tailwind then `app/assets/stylesheets/mcp_ui_widget.css`). Only rules the widget HTML uses are kept, so a full Tailwind build is not copied into every resource.
-4. Optional `stylesheet:` files from `register`. Those files are not purged. Later files win. Missing paths log a warning and are skipped.
+4. Optional `stylesheet:` files from `register`. Those files are not purged. Later files win. Missing paths log a warning and are skipped. Relative paths are resolved from `Rails.root`. Pass an absolute path for files that live in another gem. Optional `safelist:` keeps extra host/FlatPack selectors that JavaScript may add after paint.
 5. The official SDK IIFE (`vendor/ext-apps.iife.js`)
 6. The host's prebuilt widget script from `configuration.widget_script_path`, when that file exists
 7. `runtime.js`, `controllers/editor_controller.js`, and `boot.js`

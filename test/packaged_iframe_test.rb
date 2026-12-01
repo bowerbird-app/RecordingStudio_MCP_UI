@@ -130,11 +130,41 @@ class PackagedIframeTest < Minitest::Test
       "--dump-dom",
       "file://#{path}"
     ]
-    Timeout.timeout(20) do
-      output = IO.popen(command, err: File::NULL, &:read)
-      raise "Chrome dump-dom failed (#{Process.last_status.exitstatus})" unless Process.last_status.success?
+    read, write = IO.pipe
+    pid = Process.spawn(*command, out: write, err: File::NULL)
+    write.close
+    begin
+      output = Timeout.timeout(20) { read.read }
+      _waited, status = Process.wait2(pid)
+      pid = nil
+      raise "Chrome dump-dom failed (#{status.exitstatus})" unless status.success?
 
       output
+    rescue Timeout::Error
+      kill_process(pid)
+      pid = nil
+      raise
+    ensure
+      read.close
+      kill_process(pid)
     end
+  end
+
+  def kill_process(pid)
+    return unless pid
+
+    Process.kill("TERM", pid)
+    Timeout.timeout(2) { Process.wait(pid) }
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
+  rescue Timeout::Error
+    force_kill(pid)
+  end
+
+  def force_kill(pid)
+    Process.kill("KILL", pid)
+    Process.wait(pid)
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
   end
 end
