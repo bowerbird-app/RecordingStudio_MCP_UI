@@ -100,6 +100,7 @@ class CssUsageTest < Minitest::Test
       [data-mcp-list-item] { list-style: none; }
       [data-mcp-list-layout] { display: flex; }
       [data-mcp-list-empty] { margin: 0; }
+      [data-mcp-list-field="records"][hidden] { display: none; }
       [data-mcp-item-id] { outline: 0; }
       [data-kind] { color: blue; }
       [data-mcp-display-mode] { display: block; }
@@ -123,6 +124,7 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[data-mcp-list-item]"
     assert_includes filtered, "[data-mcp-list-layout]"
     assert_includes filtered, "[data-mcp-list-empty]"
+    assert_includes filtered, "[data-mcp-list-field=\"records\"][hidden]"
     assert_includes filtered, "[data-mcp-item-id]"
     assert_includes filtered, "[data-kind]"
     assert_includes filtered, "[data-mcp-display-mode]"
@@ -152,7 +154,7 @@ class CssUsageTest < Minitest::Test
   def test_sanitize_tags_match_boot_html_allowed
     boot = File.read(File.expand_path("../app/javascript/recording_studio_mcp_ui/boot.js", __dir__))
     allowed = boot[/var HTML_ALLOWED = \{([^}]+)\}/m, 1].scan(/^\s*([A-Za-z][A-Za-z0-9]*):/m).flatten
-    assert_equal RecordingStudio::McpUi::CssUsage::Index::SANITIZE_TAGS, allowed
+    assert_equal RecordingStudio::McpUi::CssUsage::SANITIZE_TAGS, allowed
   end
 
   def test_splits_selectors_on_top_level_commas_only

@@ -424,6 +424,14 @@ function flush() {
     .then(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function img(field, src, altField, alt) {
   const node = createElement("img");
   node.setAttribute("data-mcp-src-field", field);
@@ -1196,6 +1204,37 @@ test("a records list template clones 0 1 2 and 3 plus cards and skips nested lis
   assert.equal(creditList.getAttribute("data-mcp-list-layout"), null);
 });
 
+test("a host empty node is shown instead of the fallback copy", async () => {
+  const template = createElement("template");
+  template.setAttribute("data-mcp-list-field", "records");
+  template.content.appendChild(previewCard());
+  const host = createElement("div");
+  const empty = createElement("p");
+  empty.setAttribute("data-mcp-list-empty", "");
+  empty.textContent = "No kits in this pile.";
+  host.appendChild(template);
+  host.appendChild(empty);
+
+  const windowLike = bindingWindow({ widgetId: "generic.preview", data: {} }, [host]);
+  const ctx = loadEngine(windowLike);
+  await flush();
+
+  ctx.mcpUI.applyData({ records: [] });
+  assert.equal(emptyNodes(host).length, 1);
+  assert.equal(emptyNodes(host)[0].textContent, "No kits in this pile.");
+  assert.equal(empty.getAttribute("hidden"), null);
+
+  ctx.mcpUI.applyData({ records: recordsOf(1) });
+  assert.equal(listItems(host).length, 1);
+  assert.equal(empty.getAttribute("hidden"), "");
+  assert.equal(emptyNodes(host).length, 1);
+
+  ctx.mcpUI.applyData({ records: [] });
+  assert.equal(empty.getAttribute("hidden"), null);
+  assert.equal(emptyNodes(host).length, 1);
+  assert.equal(empty.textContent, "No kits in this pile.");
+});
+
 test("expand on a collection card applies that item then requests fullscreen", async () => {
   const card = previewCard(true);
   const applied = [];
@@ -1412,6 +1451,81 @@ test("returning to inline restores the records collection", async () => {
   assert.equal(ctx.mcpUI.displayMode(), "inline");
   assert.equal(ctx.mcpUI.data().records.length, 3);
   assert.equal(listItems(root).length, 3);
+});
+
+test("a slow show for kit-1 then a fast show for kit-2 never paints kit-1 after kit-2", async () => {
+  const pending = deferred();
+  const { windowLike, listeners, calls } = expandHost(
+    { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
+    [previewCard(true)],
+    {
+      onToolCall(params) {
+        const args = params.arguments || {};
+        if (args.id === "kit-1") {
+          return pending.promise.then(function () {
+            return { id: "kit-1", title: "Full Kit 1" };
+          });
+        }
+        return { id: args.id, title: "Full " + String(args.id || "").replace(/^kit-/, "Kit ") };
+      }
+    }
+  );
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  ctx.mcpUI.applyData({ records: recordsOf(3) });
+  const root = windowLike.document.getElementById("mcp-ui-root");
+  const items = listItems(root);
+  dispatchClick(listeners, items[0].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+  dispatchClick(listeners, items[1].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+
+  const secondIgnored = calls.length === 1;
+  pending.resolve();
+  await flush();
+
+  if (secondIgnored) {
+    assert.equal(calls[0].arguments.id, "kit-1");
+  } else {
+    assert.equal(ctx.mcpUI.data().id, "kit-2");
+  }
+  assert.equal(ctx.mcpUI.data().id === "kit-1" && !secondIgnored, false);
+});
+
+test("a late show does not wipe the restored carousel", async () => {
+  const pending = deferred();
+  const { windowLike, listeners, parent } = expandHost(
+    { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
+    [previewCard(true)],
+    {
+      onToolCall() {
+        return pending.promise.then(function () {
+          return { id: "kit-1", title: "Full Kit 1" };
+        });
+      }
+    }
+  );
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  ctx.mcpUI.applyData({ records: recordsOf(3) });
+  const root = windowLike.document.getElementById("mcp-ui-root");
+  dispatchClick(listeners, listItems(root)[0].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+
+  parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
+  await flush();
+  assert.equal(listItems(root).length, 3);
+  assert.equal(ctx.mcpUI.data().records.length, 3);
+
+  pending.resolve();
+  await flush();
+
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+  assert.equal(ctx.mcpUI.data().records && ctx.mcpUI.data().records.length, 3);
+  assert.equal(listItems(root).length, 3);
+  assert.equal(ctx.mcpUI.data().id, undefined);
 });
 
 test("a hidden template item stays hidden outside records lists", async () => {

@@ -68,7 +68,8 @@ html.mcp-display-mode-inline #mcp-ui-root,
   }
 }
 
-#mcp-ui-root > [hidden] {
+#mcp-ui-root > [hidden],
+[data-mcp-list-field="records"][hidden] {
   display: none;
 }
 

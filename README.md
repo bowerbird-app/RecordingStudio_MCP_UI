@@ -118,7 +118,7 @@ A click on `[data-mcp-link]` calls `preventDefault`, then `mcpUI.openLink`. A no
 
 A compact widget can ask the host for a larger view. Mark the control and let boot request fullscreen, or call `mcpUI.requestDisplayMode` yourself.
 
-- `[data-mcp-expand]` on a clickable control requests `fullscreen`. On a root collection card (`data-mcp-list-item` from an opted-in `records` list), boot calls `mcpUI.execute("show", { id: item.id })` in parallel with the fullscreen request and falls back to `mcpUI.applyData(item)` if show fails. The collection is restored when the host stays inline or returns to inline. Expand on a single record, or inside any other list, still only requests fullscreen.
+- `[data-mcp-expand]` on a clickable control requests `fullscreen`. On a root collection card (`data-mcp-list-item` from an opted-in `records` list), boot calls `mcpUI.execute("show", { id: item.id })` in parallel with the fullscreen request and falls back to `mcpUI.applyData(item)` if show fails. Only one expand is in flight; later item clicks are ignored until it settles. Going back to inline cancels that expand, and a late show re-applies the collection instead of the record. Expand on a single record, or inside any other list, still only requests fullscreen.
 - After start, and when the host sends `ui/notifications/host-context-changed`, the runtime writes `data-mcp-display-mode` and a `mcp-display-mode-*` class on `html` and `#mcp-ui-root`.
 - Listen for `mcp-display-mode` on `document`, or use `mcpUI.onDisplayMode`.
 - JS writes `data-mcp-display-mode` and `mcp-display-mode-*` on `html` and `#mcp-ui-root`. It does not set `--mcp-ui-display-mode`. `widget.css` maps those hooks onto the variable, and a `min-height: 36rem` query sets it to `fullscreen` unless the root is already marked inline.
@@ -176,7 +176,7 @@ A nested `<template data-mcp-list-field>` lives inside the row. Inner bindings r
 
 A list tool result `{ records: [ … ] }` paints one card per record only when the widget opts in. Put `<template data-mcp-list-field="records">` around the card, or put `data-mcp-list-field="records"` on the root child. A payload with a `records` key and no such mark still binds the packaged card as a single record.
 
-Empty `records` shows “Nothing here yet.” 3 or more items become a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking (`flex-basis: min(260px, 80%)`), including on desktop. 2 items are a short row. 1 item is a single card. Nested lists such as credits stay ordinary lists.
+Empty `records` shows a host `[data-mcp-list-empty]` node when one exists, or “Nothing here yet.” 3 or more items become a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking (`flex-basis: min(260px, 80%)`), including on desktop. 2 items are a short row. 1 item is a single card. Nested lists such as credits stay ordinary lists. A hidden records template matches `[data-mcp-list-field="records"][hidden]`.
 
 The carousel rules in `widget.css` are a stopgap. Hosts with an explicit records template should wrap it in FlatPack::OverflowRow (v0.2.13). Gap uses `--overflow-row-gap` when present, otherwise `--mcp-ui-gap`.
 

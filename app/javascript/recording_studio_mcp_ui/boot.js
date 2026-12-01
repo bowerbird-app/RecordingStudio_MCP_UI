@@ -333,18 +333,36 @@
     if (host && host.removeAttribute) host.removeAttribute("data-mcp-list-layout");
   }
 
+  function emptyNodesOf(parent) {
+    if (!parent) return [];
+    return childList(parent).filter(function (node) {
+      return node.nodeType === 1 && node.getAttribute && node.getAttribute("data-mcp-list-empty") != null;
+    });
+  }
+
   function clearEmpty(parent) {
-    if (!parent || typeof parent.removeChild !== "function") return;
-    childList(parent).forEach(function (node) {
-      if (node.nodeType === 1 && node.getAttribute && node.getAttribute("data-mcp-list-empty") != null) {
+    if (!parent) return;
+    emptyNodesOf(parent).forEach(function (node) {
+      if (node._mcpGeneratedEmpty && typeof parent.removeChild === "function") {
         parent.removeChild(node);
+        return;
       }
+      setHidden(node, true);
     });
   }
 
   function paintEmpty(parent) {
-    if (!parent || typeof document.createElement !== "function") return;
+    if (!parent) return;
+    var host = emptyNodesOf(parent).filter(function (node) {
+      return !node._mcpGeneratedEmpty;
+    })[0];
+    if (host) {
+      setHidden(host, false);
+      return;
+    }
+    if (typeof document.createElement !== "function") return;
     var empty = document.createElement("p");
+    empty._mcpGeneratedEmpty = true;
     if (empty.setAttribute) empty.setAttribute("data-mcp-list-empty", "");
     empty.textContent = "Nothing here yet.";
     if (typeof parent.appendChild === "function") parent.appendChild(empty);
@@ -418,6 +436,7 @@
     }
     var expand = target.closest("[data-mcp-expand]");
     if (!expand || !root.mcpUI || typeof root.mcpUI.requestDisplayMode !== "function") return;
+    if (expandPending) return;
     if (event.preventDefault) event.preventDefault();
     expandToFullscreen(collectionItemFrom(expand));
   }
@@ -434,23 +453,49 @@
   }
 
   var expandToken = 0;
+  var expandPending = false;
+  var expandCancelled = false;
   var collectionData = null;
   var expandedFromCollection = false;
 
+  function applyCollectionData() {
+    if (!collectionData || typeof root.mcpUI.applyData !== "function") return;
+    root.mcpUI.applyData(collectionData);
+  }
+
   function restoreCollection() {
+    if (expandPending) expandCancelled = true;
     if (!expandedFromCollection || !collectionData) return;
     expandedFromCollection = false;
-    if (typeof root.mcpUI.applyData === "function") root.mcpUI.applyData(collectionData);
+    applyCollectionData();
+  }
+
+  function settleExpand(token) {
+    if (token !== expandToken) return;
+    expandPending = false;
+    expandCancelled = false;
+  }
+
+  function reapplyCollectionIfStale(token) {
+    if (!expandCancelled && token === expandToken) return;
+    applyCollectionData();
   }
 
   function expandToFullscreen(item) {
+    if (expandPending) return;
+    expandPending = true;
+    expandCancelled = false;
     var token = (expandToken += 1);
     var show = Promise.resolve();
     if (item) {
       collectionData = typeof root.mcpUI.data === "function" ? root.mcpUI.data() : null;
       expandedFromCollection = true;
-      show = root.mcpUI.execute("show", { id: item.id }).catch(function () {
-        if (token !== expandToken) return;
+      show = root.mcpUI.execute("show", { id: item.id }).then(function (result) {
+        reapplyCollectionIfStale(token);
+        return result;
+      }).catch(function () {
+        reapplyCollectionIfStale(token);
+        if (expandCancelled || token !== expandToken) return;
         if (typeof root.mcpUI.applyData === "function") root.mcpUI.applyData(item);
       });
     }
@@ -461,6 +506,8 @@
       if (!applied || applied.mode !== "fullscreen") restoreCollection();
     }).catch(function () {
       return null;
+    }).then(function () {
+      settleExpand(token);
     });
   }
 

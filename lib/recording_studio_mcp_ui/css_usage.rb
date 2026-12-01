@@ -7,6 +7,25 @@ module RecordingStudio
     class CssUsage
       NESTED_AT = /\A@(?:media|supports|layer|container|scope|document|starting-style)\b/i
       KEEP_AT = /\A@(?:font-face|property|keyframes|counter-style|font-feature-values|page|color-profile|theme)\b/i
+      SANITIZE_TAGS = %w[a blockquote br em h2 h3 h4 li ol p strong ul].freeze
+      RUNTIME_CLASSES = %w[
+        hidden
+        is-dirty
+        is-saving
+        mcp-display-mode-fullscreen
+        mcp-display-mode-inline
+      ].freeze
+      RUNTIME_ATTRS = %w[
+        data-kind
+        data-mcp-display-mode
+        data-mcp-item-id
+        data-mcp-link
+        data-mcp-list-empty
+        data-mcp-list-field
+        data-mcp-list-item
+        data-mcp-list-layout
+        hidden
+      ].freeze
 
       def initialize(html = "", safelist: [], index: nil)
         @index = index || Index.new(html.to_s, safelist)
@@ -75,24 +94,6 @@ module RecordingStudio
       end
 
       class Index
-        SANITIZE_TAGS = %w[a blockquote br em h2 h3 h4 li ol p strong ul].freeze
-        RUNTIME_CLASSES = %w[
-          hidden
-          is-dirty
-          is-saving
-          mcp-display-mode-fullscreen
-          mcp-display-mode-inline
-        ].freeze
-        RUNTIME_ATTRS = %w[
-          data-kind
-          data-mcp-display-mode
-          data-mcp-item-id
-          data-mcp-link
-          data-mcp-list-empty data-mcp-list-item
-          data-mcp-list-layout
-          hidden
-        ].freeze
-
         def initialize(html, safelist)
           @classes = Set.new
           @ids = Set.new
