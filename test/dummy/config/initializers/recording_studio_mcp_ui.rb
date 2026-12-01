@@ -8,7 +8,8 @@ Rails.application.config.to_prepare do
     component: Demo::ProjectPreviewComponent,
     description: "Displays a project card",
     mode: :read,
-    version: "1.0.0"
+    version: "1.0.0",
+    actions: { show: "projects.show" }
   )
 
   RecordingStudio::MCP_UI.register(

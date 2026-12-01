@@ -75,6 +75,8 @@ module RecordingStudio
       end
 
       class Index
+        include CssUsageRecords
+
         SANITIZE_TAGS = %w[a blockquote br em h2 h3 h4 li ol p strong ul].freeze
         RUNTIME_CLASSES = %w[
           hidden
@@ -119,6 +121,7 @@ module RecordingStudio
         def seed_runtime
           RUNTIME_CLASSES.each { |name| @classes << name }
           RUNTIME_ATTRS.each { |name| @attrs << name }
+          RECORDS_RUNTIME_ATTRS.each { |name| @attrs << name }
           SANITIZE_TAGS.each { |name| @tags << name }
         end
 

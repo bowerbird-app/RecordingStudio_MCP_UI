@@ -11,7 +11,7 @@ function initializeResult(params, extras) {
   };
 }
 
-function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, requestDisplayModeError, hostContext, hostCapabilities } = {}) {
+function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, requestDisplayModeError, hangDisplayMode, hostContext, hostCapabilities } = {}) {
   const listeners = [];
   const parent = {
     postMessage(message) {
@@ -24,21 +24,25 @@ function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMo
             result: initializeResult(message.params, { hostContext, hostCapabilities })
           };
         } else if (message.method === "tools/call") {
-          const payload = onToolCall ? onToolCall(message.params) : { ok: true, data: {} };
-          const result = payload && payload.isError === true
-            ? payload
-            : { content: [], structuredContent: payload };
-          reply = {
-            jsonrpc: "2.0",
-            id: message.id,
-            result: result
-          };
+          Promise.resolve(onToolCall ? onToolCall(message.params) : { ok: true, data: {} }).then((payload) => {
+            const result = payload && payload.isError === true
+              ? payload
+              : { content: [], structuredContent: payload };
+            const toolReply = {
+              jsonrpc: "2.0",
+              id: message.id,
+              result: result
+            };
+            listeners.forEach((listener) => listener({ data: toolReply, source: parent }));
+          });
+          return;
         } else if (message.method === "ui/update-model-context") {
           reply = { jsonrpc: "2.0", id: message.id, result: {} };
         } else if (message.method === "ui/open-link") {
           const opened = onOpenLink ? onOpenLink(message.params) : {};
           reply = { jsonrpc: "2.0", id: message.id, result: opened || {} };
         } else if (message.method === "ui/request-display-mode") {
+          if (hangDisplayMode) return;
           if (requestDisplayModeError) {
             reply = { jsonrpc: "2.0", id: message.id, error: requestDisplayModeError };
           } else {

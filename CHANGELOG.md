@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
+### Added
+- Opt-in root collection binding. A `<template data-mcp-list-field="records">`, or `data-mcp-list-field="records"` on the root child, clones once per `records` array item. Nested `data-mcp-list-field` lists are unchanged. A single-record widget whose data happens to include `records` still paints as one card.
+- With 3 or more root records, the list is a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking, on desktop too. 2 items are a short row. 1 item is a single card (`flex-basis: min(260px, 80%)`). Overflow is horizontal only. Zero records show a host `[data-mcp-list-empty]` node when one is present, or “Nothing here yet.”
+- Clicking `[data-mcp-expand]` on a root collection card stashes the collection, calls `mcpUI.execute("show", { id })` in parallel with `requestDisplayMode("fullscreen")`, and falls back to `mcpUI.applyData(item)` if show fails. Only one expand is in flight; later item clicks are ignored until it settles. A second click still calls `preventDefault`. A show that rejects clears that lock so a later click can expand. Returning to inline while show is still pending marks that expand cancelled but keeps the lock until the pending show settles (bounded by the SDK's 60s timeout). A cancelled or stale show re-applies the stashed collection and does not paint the item (a successful `execute` still paints through `applyAcceptedToolResult`). Expand on any other list still only requests fullscreen. When the host stays inline, or `mcpUI.onDisplayMode` returns to inline, the collection is restored.
+
+### Upgrade notes
+- No register, package, or CSP change. Default packaged HTML for a single record is unchanged. Opt in with `data-mcp-list-field="records"` on a `<template>` or on the root child. An existing `<template data-mcp-list-field="records">` now gets the row layout (`data-mcp-list-layout`) and empty text (`data-mcp-list-empty`) by that field name. Optional `actions: { show: "your.show" }` loads that record; show still goes through `mcpUI.execute`. `data-mcp-list-layout`, `data-mcp-item-id`, and `data-mcp-list-empty` live on `CssUsageRecords::RECORDS_RUNTIME_ATTRS` and are seeded from there so host CSS for those selectors survives the trim. `data-mcp-list-field` is kept when it is on the widget HTML. Hidden records markup matches `[data-mcp-list-field="records"][hidden]`. Empty copy matches `[data-mcp-list-empty][hidden]`. `CssUsage::Index::SANITIZE_TAGS` stays the public sanitizer list.
+- The `widget.css` carousel is a stopgap. Hosts with an explicit records template should wrap it in FlatPack::OverflowRow (v0.2.13). Nested credits/sections lists do not become carousels.
+
 ## [0.9.0] - 2026-11-30
 
 ### Changed
@@ -244,7 +255,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...v0.9.0
 [0.8.6]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.4...v0.8.5

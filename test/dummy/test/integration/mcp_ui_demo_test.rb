@@ -27,6 +27,7 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "A coastal recording project."
     assert_includes response.body, "active"
     assert_includes response.body, "Open project"
+    assert_includes response.body, "See it big"
     assert_includes response.body, 'data-mcp-link-field="url"'
     assert_includes response.body, "fp-button"
   end
@@ -50,6 +51,7 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_includes response.body, %(content="#{policy}")
     assert_includes response.body, 'data-mcp-link-field="url"'
     assert_includes response.body, "Open project"
+    assert_includes response.body, "See it big"
     assert_includes response.body, "fp-button"
     assert_includes response.body, "No link transport"
     assert_includes response.body, "[data-mcp-link]"
@@ -57,6 +59,7 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "requestDisplayMode"
     config = JSON.parse(response.body[%r{id="mcp-ui-config">(?<json>.*?)</script>}m, :json])
     assert_equal "https://example.com/demos/#{@project.id}", config.dig("data", "url")
+    assert_equal "projects.show", config.dig("actions", "show")
     refute_includes response.body, %(href="https://example.com/demos/#{@project.id}")
     refute_includes response.body, "connect-src 'self'"
     refute_includes response.body, "frame-src 'self'"

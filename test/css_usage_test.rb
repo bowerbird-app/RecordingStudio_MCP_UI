@@ -98,6 +98,9 @@ class CssUsageTest < Minitest::Test
       [hidden] { display: none; }
       [data-mcp-link] { cursor: pointer; }
       [data-mcp-list-item] { list-style: none; }
+      [data-mcp-list-layout] { display: flex; }
+      [data-mcp-list-empty] { margin: 0; }
+      [data-mcp-item-id] { outline: 0; }
       [data-kind] { color: blue; }
       [data-mcp-display-mode] { display: block; }
       .mcp-display-mode-inline { min-height: 1px; }
@@ -118,6 +121,11 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[hidden]"
     assert_includes filtered, "[data-mcp-link]"
     assert_includes filtered, "[data-mcp-list-item]"
+    assert_includes filtered, "[data-mcp-list-layout]"
+    assert_includes filtered, "[data-mcp-list-empty]"
+    assert_includes filtered, "[data-mcp-item-id]"
+    assert_equal %w[data-mcp-item-id data-mcp-list-empty data-mcp-list-layout],
+                 RecordingStudio::McpUi::CssUsageRecords::RECORDS_RUNTIME_ATTRS
     assert_includes filtered, "[data-kind]"
     assert_includes filtered, "[data-mcp-display-mode]"
     assert_includes filtered, ".mcp-display-mode-inline"
@@ -147,6 +155,20 @@ class CssUsageTest < Minitest::Test
     boot = File.read(File.expand_path("../app/javascript/recording_studio_mcp_ui/boot.js", __dir__))
     allowed = boot[/var HTML_ALLOWED = \{([^}]+)\}/m, 1].scan(/^\s*([A-Za-z][A-Za-z0-9]*):/m).flatten
     assert_equal RecordingStudio::McpUi::CssUsage::Index::SANITIZE_TAGS, allowed
+  end
+
+  def test_keeps_records_hidden_rule_when_widget_html_has_list_field
+    html = %(<article data-mcp-list-field="records">x</article>)
+    css = <<~CSS
+      [data-mcp-list-field="records"][hidden] { display: none; }
+      [data-mcp-list-empty][hidden] { display: none; }
+      .never-used { color: red; }
+    CSS
+
+    filtered = RecordingStudio::McpUi::CssUsage.new(html).filter(css)
+
+    assert_includes filtered, "[data-mcp-list-field=\"records\"][hidden]"
+    refute_includes filtered, ".never-used"
   end
 
   def test_splits_selectors_on_top_level_commas_only
