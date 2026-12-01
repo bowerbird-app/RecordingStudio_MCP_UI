@@ -7,7 +7,11 @@ RecordingStudio::MCP_UI.configure do |config|
   # Local CSS file(s) inlined after the gem's widget.css (and Flatpack CSS, when
   # Flatpack is installed). Later files win. Missing paths log a warning and are
   # skipped. Never a URL. Point this at a Tailwind build whose content globs
-  # scan every widget gem's components, or the packaged HTML will look unstyled.
+  # scan every widget gem's components. Only selectors the widget HTML uses are
+  # kept. Widget gems that ship their own sheet should pass stylesheet: on
+  # register instead of relying on this file remaining un-purged.
+  # Relative stylesheet: paths on register resolve from Rails.root. Pass
+  # safelist: for extra selectors JavaScript may add after paint.
   #
   # Widget tokens (override in host CSS):
   #   --mcp-ui-background      (page, default: transparent)

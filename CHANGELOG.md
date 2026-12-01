@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+### Changed
+- Packaged documents no longer copy the host `compiled_css_path` or FlatPack `application.css` in full. The packager keeps `:root` / `html` / `body` / universal rules and selectors used by that widget's HTML. `@import` in those sheets is dropped. FlatPack `variables.css` and MCP UI `widget.css` stay complete. A backslash outside a CSS string skips the next byte, so Tailwind selectors such as `.before\:content-\[\'\'\]` do not cut off later utilities, `@property`, or `@keyframes`.
+- `register` accepts optional `stylesheet:` (one local path or an array). Those files are inlined after the purged host CSS and are not purged. Relative paths resolve from `Rails.root`. Missing paths warn once and are skipped. The path list is part of the reload contract.
+- `register` accepts optional `safelist:` selectors that survive the trim. Each entry must be a String or Symbol without `{` or `}`. Runtime classes and attributes the packaged JS toggles (`hidden`, `[hidden]`, `data-mcp-link`, `data-mcp-list-item`, `data-kind`, `data-mcp-display-mode`, `mcp-display-mode-*`, `is-saving`, `is-dirty`) are always kept, along with sanitizer tags from `boot.js`. `is-open` and `data-state` are not set by this gem's JS; keep those selectors with `safelist:` if a host stylesheet needs them.
+
+### Added
+- `#mcp-ui-root` sets `--mcp-ui-display-mode` to `inline` or `fullscreen` from the JS-painted `data-mcp-display-mode` / `mcp-display-mode-*` hooks. When those attributes are absent, `@media (min-height: 36rem)` sets the variable to `fullscreen` unless the root is already marked inline.
+
+### Upgrade notes
+- Default packaged HTML is smaller. Unused Tailwind utilities from `compiled_css_path` are no longer in the iframe. Hosts can keep pointing `compiled_css_path` at a full Tailwind build. Classes injected only by JavaScript after paint are not seen by the HTML scan. Runtime state classes above are seeded. Put other late-painted rules in `stylesheet:` or `safelist:` on `register`.
+- Widget CSS that must always ship (Presskits compact/detail sheets) belongs in `stylesheet:`, not only in a `<style>` tag inside the component, if you want the packager to own it. Component `<style>` tags still work.
+- Fullscreen layout must not depend only on the JS-set class. Match `--mcp-ui-display-mode` or the min-height fallback as well. Presskits still owns its compact/detail display rules.
+
 ## [0.8.6] - 2026-11-30
 
 ### Added
@@ -229,7 +244,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...v0.9.0
 [0.8.6]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.3...v0.8.4
