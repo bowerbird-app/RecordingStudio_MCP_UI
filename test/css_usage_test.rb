@@ -99,6 +99,7 @@ class CssUsageTest < Minitest::Test
       [data-mcp-link] { cursor: pointer; }
       [data-mcp-list-item] { list-style: none; }
       [data-mcp-list-layout] { display: flex; }
+      [data-mcp-list-empty] { margin: 0; }
       [data-mcp-item-id] { outline: 0; }
       [data-kind] { color: blue; }
       [data-mcp-display-mode] { display: block; }
@@ -121,6 +122,7 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[data-mcp-link]"
     assert_includes filtered, "[data-mcp-list-item]"
     assert_includes filtered, "[data-mcp-list-layout]"
+    assert_includes filtered, "[data-mcp-list-empty]"
     assert_includes filtered, "[data-mcp-item-id]"
     assert_includes filtered, "[data-kind]"
     assert_includes filtered, "[data-mcp-display-mode]"

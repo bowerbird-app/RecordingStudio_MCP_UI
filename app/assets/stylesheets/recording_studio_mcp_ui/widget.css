@@ -68,7 +68,11 @@ html.mcp-display-mode-inline #mcp-ui-root,
   }
 }
 
-#mcp-ui-root:not(:has(> :is([class*="card-background-color"], [class*="card-background-muted-color"]):only-child)) {
+#mcp-ui-root > [hidden] {
+  display: none;
+}
+
+#mcp-ui-root:not(:has(> :is([class*="card-background-color"], [class*="card-background-muted-color"]):not([hidden]))) {
   background: var(--mcp-ui-surface);
 }
 
@@ -136,12 +140,14 @@ html.mcp-display-mode-inline #mcp-ui-root,
 .is-saving { opacity: 0.75; }
 .is-dirty [data-mcp-save] { box-shadow: 0 0 0 2px var(--mcp-ui-save-accent-color); }
 
+/* Stopgap until hosts with an explicit records template can wrap it in
+   FlatPack::OverflowRow (v0.2.13). Do not treat this as the long-term carousel. */
 [data-mcp-list-layout] {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: var(--mcp-ui-gap);
+  gap: var(--overflow-row-gap, var(--mcp-ui-gap));
   overflow-x: hidden;
   overflow-y: hidden;
 }
@@ -157,22 +163,25 @@ html.mcp-display-mode-inline #mcp-ui-root,
 [data-mcp-list-layout] > [data-mcp-list-item] {
   box-sizing: border-box;
   min-width: 0;
+  flex-basis: min(260px, 80%);
+  width: min(260px, 80%);
+  max-width: 260px;
 }
 
 [data-mcp-list-layout="single"] > [data-mcp-list-item] {
-  flex: 1 1 auto;
-  max-width: 260px;
+  flex: 1 1 min(260px, 80%);
 }
 
-[data-mcp-list-layout="row"] > [data-mcp-list-item] {
-  flex: 0 1 260px;
-  width: 260px;
-  max-width: 260px;
+[data-mcp-list-layout="row"] > [data-mcp-list-item],
+[data-mcp-list-layout="carousel"] > [data-mcp-list-item] {
+  flex: 0 0 min(260px, 80%);
 }
 
 [data-mcp-list-layout="carousel"] > [data-mcp-list-item] {
-  flex: 0 0 260px;
-  width: 260px;
-  max-width: 260px;
   scroll-snap-align: start;
+}
+
+[data-mcp-list-empty] {
+  margin: 0;
+  color: var(--mcp-ui-surface-color);
 }

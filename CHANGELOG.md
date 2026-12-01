@@ -10,13 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.10.0] - 2026-12-01
 
 ### Added
-- Root collection binding. When widget data has a `records` array, boot clones the item template once per element. A `<template data-mcp-list-field="records">` still wins. If that template is absent and `#mcp-ui-root` has one child, that child is the item. Nested `data-mcp-list-field` lists are unchanged.
-- With 3 or more root records, the list is a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking, on desktop too. 2 items are a short row. 1 item is a single 260px card. Overflow is horizontal only.
-- Clicking `[data-mcp-expand]` on a root collection card swaps to that item, then requests fullscreen. If the widget registers `actions.show`, boot calls `mcpUI.execute("show", item)` with the item's `id` and data first. If that call fails, or no show action is registered, boot uses `mcpUI.applyData(item)`. Expand outside a collection card still only requests fullscreen. The host may still return another display mode.
+- Opt-in root collection binding. A `<template data-mcp-list-field="records">`, or `data-mcp-list-field="records"` on the root child, clones once per `records` array item. Nested `data-mcp-list-field` lists are unchanged. A single-record widget whose data happens to include `records` still paints as one card.
+- With 3 or more root records, the list is a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking, on desktop too. 2 items are a short row. 1 item is a single card (`flex-basis: min(260px, 80%)`). Overflow is horizontal only. Zero records show “Nothing here yet.”
+- Clicking `[data-mcp-expand]` on a root collection card stashes the collection, calls `mcpUI.execute("show", { id })` in parallel with `requestDisplayMode("fullscreen")`, and falls back to `mcpUI.applyData(item)` if show fails. A click token drops racing expands. Expand on any other list still only requests fullscreen. When the host stays inline, or `mcpUI.onDisplayMode` returns to inline, the collection is restored.
 
 ### Upgrade notes
-- No register, package, or CSP change. Default packaged HTML for a single record is unchanged. A list tool result `{ records: [...] }` paints one card per record. Put `[data-mcp-expand]` on the card. Optional `actions: { show: "your.show" }` loads that record before fullscreen. `data-mcp-list-layout` and `data-mcp-item-id` are runtime-seeded so host CSS for those selectors survives the trim.
-- Widget CSS owns the 260px carousel. Nested credits/sections lists do not become carousels.
+- No register, package, or CSP change. Default packaged HTML for a single record is unchanged. Opt in with `data-mcp-list-field="records"` on a `<template>` or on the root child. Optional `actions: { show: "your.show" }` loads that record; show still goes through `mcpUI.execute`. `data-mcp-list-layout`, `data-mcp-item-id`, and `data-mcp-list-empty` are runtime-seeded so host CSS for those selectors survives the trim.
+- The `widget.css` carousel is a stopgap. Hosts with an explicit records template should wrap it in FlatPack::OverflowRow (v0.2.13). Nested credits/sections lists do not become carousels.
 
 ## [0.9.0] - 2026-11-30
 
