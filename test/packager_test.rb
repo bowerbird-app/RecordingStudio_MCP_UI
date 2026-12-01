@@ -230,6 +230,7 @@ class PackagerTest < Minitest::Test
     assert_includes document.html, "--overflow-row-gap"
     assert_includes document.html, "#mcp-ui-root > [hidden]"
     assert_includes document.html, "[data-mcp-list-field=\"records\"][hidden]"
+    assert_includes document.html, "[data-mcp-list-empty][hidden]"
     refute_includes document.html, "CanvasText"
     refute_includes document.html, "background: var(--surface-color, #f8f8f5)"
   end

@@ -1099,6 +1099,7 @@ function expandHost(config, nodes, extras) {
   const windowLike = bindingWindow(config, nodes, { listeners });
   const parent = attachMockHost(windowLike, {
     hostContext: extras.hostContext || { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
+    hangDisplayMode: extras.hangDisplayMode,
     onRequestDisplayMode(params) {
       requested.push(params);
       if (extras.onRequestDisplayMode) return extras.onRequestDisplayMode(params);
@@ -1455,7 +1456,7 @@ test("returning to inline restores the records collection", async () => {
 
 test("a slow show for kit-1 then a fast show for kit-2 never paints kit-1 after kit-2", async () => {
   const pending = deferred();
-  const { windowLike, listeners, calls } = expandHost(
+  const { windowLike, listeners, calls, parent } = expandHost(
     { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
     [previewCard(true)],
     {
@@ -1478,19 +1479,73 @@ test("a slow show for kit-1 then a fast show for kit-2 never paints kit-1 after 
   const items = listItems(root);
   dispatchClick(listeners, items[0].querySelectorAll("[data-mcp-expand]")[0]);
   await flush();
-  dispatchClick(listeners, items[1].querySelectorAll("[data-mcp-expand]")[0]);
+  const ignored = dispatchClick(listeners, items[1].querySelectorAll("[data-mcp-expand]")[0]);
   await flush();
 
-  const secondIgnored = calls.length === 1;
+  assert.equal(ignored.prevented, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].arguments.id, "kit-1");
+
   pending.resolve();
   await flush();
+  assert.equal(ctx.mcpUI.data().id, "kit-1");
 
-  if (secondIgnored) {
-    assert.equal(calls[0].arguments.id, "kit-1");
-  } else {
-    assert.equal(ctx.mcpUI.data().id, "kit-2");
-  }
-  assert.equal(ctx.mcpUI.data().id === "kit-1" && !secondIgnored, false);
+  parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
+  await flush();
+  dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].arguments.id, "kit-2");
+  assert.equal(ctx.mcpUI.data().id, "kit-2");
+});
+
+test("a show timeout does not block a later expand", async () => {
+  const timeouts = [];
+  const { windowLike, listeners, calls, parent } = expandHost(
+    { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
+    [previewCard(true)],
+    {
+      hangDisplayMode: true,
+      onToolCall() {
+        return new Promise(function () {});
+      }
+    }
+  );
+  const realSetTimeout = windowLike.setTimeout;
+  const realClearTimeout = windowLike.clearTimeout;
+  windowLike.setTimeout = function (fn, ms) {
+    if (ms === 60000) {
+      timeouts.push(fn);
+      return timeouts.length;
+    }
+    return realSetTimeout(fn, ms);
+  };
+  windowLike.clearTimeout = function (id) {
+    if (typeof id === "number" && id <= timeouts.length) return;
+    return realClearTimeout(id);
+  };
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  ctx.mcpUI.applyData({ records: recordsOf(3) });
+  const root = windowLike.document.getElementById("mcp-ui-root");
+  dispatchClick(listeners, listItems(root)[0].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+  assert.equal(calls.length, 1);
+  dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+  assert.equal(calls.length, 1);
+
+  timeouts.forEach((fn) => fn());
+  await flush();
+  parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
+  await flush();
+  dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].arguments.id, "kit-2");
 });
 
 test("a late show does not wipe the restored carousel", async () => {

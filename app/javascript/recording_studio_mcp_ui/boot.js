@@ -436,8 +436,8 @@
     }
     var expand = target.closest("[data-mcp-expand]");
     if (!expand || !root.mcpUI || typeof root.mcpUI.requestDisplayMode !== "function") return;
-    if (expandPending) return;
     if (event.preventDefault) event.preventDefault();
+    if (expandPending) return;
     expandToFullscreen(collectionItemFrom(expand));
   }
 
@@ -490,11 +490,23 @@
     if (item) {
       collectionData = typeof root.mcpUI.data === "function" ? root.mcpUI.data() : null;
       expandedFromCollection = true;
-      show = root.mcpUI.execute("show", { id: item.id }).then(function (result) {
+      var timeoutId;
+      var timedOut = new Promise(function (_, reject) {
+        timeoutId = root.setTimeout(function () {
+          reject(new Error("Request timed out"));
+        }, 60000);
+      });
+      show = Promise.race([
+        root.mcpUI.execute("show", { id: item.id }),
+        timedOut
+      ]).then(function (result) {
+        if (timeoutId != null) root.clearTimeout(timeoutId);
         reapplyCollectionIfStale(token);
         return result;
       }).catch(function () {
+        if (timeoutId != null) root.clearTimeout(timeoutId);
         reapplyCollectionIfStale(token);
+        settleExpand(token);
         if (expandCancelled || token !== expandToken) return;
         if (typeof root.mcpUI.applyData === "function") root.mcpUI.applyData(item);
       });

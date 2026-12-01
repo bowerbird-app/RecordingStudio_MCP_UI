@@ -11,7 +11,7 @@ function initializeResult(params, extras) {
   };
 }
 
-function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, requestDisplayModeError, hostContext, hostCapabilities } = {}) {
+function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, requestDisplayModeError, hangDisplayMode, hostContext, hostCapabilities } = {}) {
   const listeners = [];
   const parent = {
     postMessage(message) {
@@ -42,6 +42,7 @@ function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMo
           const opened = onOpenLink ? onOpenLink(message.params) : {};
           reply = { jsonrpc: "2.0", id: message.id, result: opened || {} };
         } else if (message.method === "ui/request-display-mode") {
+          if (hangDisplayMode) return;
           if (requestDisplayModeError) {
             reply = { jsonrpc: "2.0", id: message.id, error: requestDisplayModeError };
           } else {
