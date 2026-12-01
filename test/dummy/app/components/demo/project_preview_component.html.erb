@@ -14,12 +14,21 @@
     </div>
   <% end %>
   <% card.footer do %>
-    <%= render FlatPack::Button::Component.new(
-      text: "Open project",
-      style: :secondary,
-      size: :md,
-      type: "button",
-      data: { mcp_link_field: "url" }
-    ) %>
+    <div class="mcp-ui-actions">
+      <%= render FlatPack::Button::Component.new(
+        text: "Open project",
+        style: :secondary,
+        size: :md,
+        type: "button",
+        data: { mcp_link_field: "url" }
+      ) %>
+      <%= render FlatPack::Button::Component.new(
+        text: "See it big",
+        style: :ghost,
+        size: :md,
+        type: "button",
+        data: { mcp_expand: true }
+      ) %>
+    </div>
   <% end %>
 <% end %>

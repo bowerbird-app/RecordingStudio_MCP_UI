@@ -135,3 +135,44 @@ html.mcp-display-mode-inline #mcp-ui-root,
 
 .is-saving { opacity: 0.75; }
 .is-dirty [data-mcp-save] { box-shadow: 0 0 0 2px var(--mcp-ui-save-accent-color); }
+
+[data-mcp-list-layout] {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--mcp-ui-gap);
+  overflow-x: hidden;
+  overflow-y: hidden;
+}
+
+[data-mcp-list-layout="carousel"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0;
+  padding-inline-end: 2.5rem;
+}
+
+[data-mcp-list-layout] > [data-mcp-list-item] {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+[data-mcp-list-layout="single"] > [data-mcp-list-item] {
+  flex: 1 1 auto;
+  max-width: 260px;
+}
+
+[data-mcp-list-layout="row"] > [data-mcp-list-item] {
+  flex: 0 1 260px;
+  width: 260px;
+  max-width: 260px;
+}
+
+[data-mcp-list-layout="carousel"] > [data-mcp-list-item] {
+  flex: 0 0 260px;
+  width: 260px;
+  max-width: 260px;
+  scroll-snap-align: start;
+}

@@ -224,6 +224,9 @@ class PackagerTest < Minitest::Test
     assert_includes document.html, "--mcp-ui-display-mode: inline"
     assert_includes document.html, "--mcp-ui-display-mode: fullscreen"
     assert_includes document.html, "html:not([data-mcp-display-mode=\"inline\"]):not(.mcp-display-mode-inline)"
+    assert_includes document.html, "[data-mcp-list-layout]"
+    assert_includes document.html, "[data-mcp-list-layout=\"carousel\"]"
+    assert_includes document.html, "width: 260px"
     refute_includes document.html, "CanvasText"
     refute_includes document.html, "background: var(--surface-color, #f8f8f5)"
   end

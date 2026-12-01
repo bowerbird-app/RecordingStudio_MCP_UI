@@ -1059,3 +1059,194 @@ const RealDOMParser = realDOMParserCtor();
   assert.ok(node.textContent.includes("ok"));
   assert.ok(node.textContent.includes("safe"));
 });
+
+function previewCard() {
+  const card = createElement("article");
+  card.appendChild(textNode("title", "placeholder"));
+  const expand = createElement("button");
+  expand.setAttribute("data-mcp-expand", "");
+  card.appendChild(expand);
+  return card;
+}
+
+function recordsOf(count) {
+  const items = [];
+  let i;
+  for (i = 0; i < count; i++) {
+    items.push({ id: "kit-" + (i + 1), title: "Kit " + (i + 1) });
+  }
+  return items;
+}
+
+function expandHost(config, nodes) {
+  const listeners = {};
+  const requested = [];
+  const calls = [];
+  const windowLike = bindingWindow(config, nodes, { listeners });
+  attachMockHost(windowLike, {
+    hostContext: { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
+    onRequestDisplayMode(params) {
+      requested.push(params);
+      return { mode: "fullscreen" };
+    },
+    onToolCall(params) {
+      calls.push(params);
+      const args = params.arguments || {};
+      return { id: args.id, title: "Full " + args.title };
+    }
+  });
+  return { windowLike, listeners, requested, calls };
+}
+
+test("a root records array clones the widget card for 0 1 2 and 3 plus items", async () => {
+  const card = previewCard();
+  const windowLike = bindingWindow({ widgetId: "projects.preview", data: {} }, [card]);
+  const ctx = loadEngine(windowLike);
+  await flush();
+  const root = windowLike.document.getElementById("mcp-ui-root");
+
+  ctx.mcpUI.applyData({ records: [] });
+  assert.equal(listItems(root).length, 0);
+  assert.equal(root.getAttribute("data-mcp-list-layout"), "empty");
+  assert.equal(card.getAttribute("hidden"), "");
+
+  ctx.mcpUI.applyData({ records: recordsOf(1) });
+  let items = listItems(root);
+  assert.equal(items.length, 1);
+  assert.equal(root.getAttribute("data-mcp-list-layout"), "single");
+  assert.equal(items[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Kit 1");
+  assert.equal(items[0].getAttribute("data-mcp-item-id"), "kit-1");
+  assert.equal(items[0]._mcpItem.id, "kit-1");
+  assert.equal(card.getAttribute("hidden"), "");
+
+  ctx.mcpUI.applyData({ records: recordsOf(2) });
+  items = listItems(root);
+  assert.equal(items.length, 2);
+  assert.equal(root.getAttribute("data-mcp-list-layout"), "row");
+  assert.equal(items[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Kit 1");
+  assert.equal(items[1].querySelectorAll("[data-mcp-text]")[0].textContent, "Kit 2");
+
+  ctx.mcpUI.applyData({ records: recordsOf(3) });
+  items = listItems(root);
+  assert.equal(items.length, 3);
+  assert.equal(root.getAttribute("data-mcp-list-layout"), "carousel");
+  assert.equal(items[2].querySelectorAll("[data-mcp-text]")[0].textContent, "Kit 3");
+
+  ctx.mcpUI.applyData({ id: "solo", title: "Solo" });
+  assert.equal(listItems(root).length, 0);
+  assert.equal(root.getAttribute("data-mcp-list-layout"), null);
+  assert.equal(card.getAttribute("hidden"), null);
+  assert.equal(card.querySelectorAll("[data-mcp-text]")[0].textContent, "Solo");
+});
+
+test("a records list template clones 0 1 2 and 3 plus cards and skips nested lists", async () => {
+  const template = createElement("template");
+  template.setAttribute("data-mcp-list-field", "records");
+  template.content.appendChild(previewCard());
+  const host = createElement("div");
+  host.appendChild(template);
+
+  const credits = creditTemplate();
+  const creditList = listHost(credits);
+
+  const windowLike = bindingWindow({ widgetId: "generic.preview", data: {} }, [host, creditList]);
+  const ctx = loadEngine(windowLike);
+  await flush();
+
+  ctx.mcpUI.applyData({ records: [] });
+  assert.equal(listItems(host).length, 0);
+  assert.equal(host.getAttribute("data-mcp-list-layout"), "empty");
+  assert.equal(creditList.getAttribute("data-mcp-list-layout"), null);
+
+  ctx.mcpUI.applyData({ records: recordsOf(1) });
+  assert.equal(listItems(host).length, 1);
+  assert.equal(host.getAttribute("data-mcp-list-layout"), "single");
+
+  ctx.mcpUI.applyData({ records: recordsOf(2) });
+  assert.equal(listItems(host).length, 2);
+  assert.equal(host.getAttribute("data-mcp-list-layout"), "row");
+
+  ctx.mcpUI.applyData({
+    records: recordsOf(4),
+    credits: [
+      { name: "Ada", photo: { url: "https://cdn.example/ada.png" } },
+      { name: "Bo", photo: { url: "https://cdn.example/bo.png" } },
+      { name: "Cy", photo: { url: "https://cdn.example/cy.png" } }
+    ]
+  });
+  const cards = listItems(host);
+  assert.equal(cards.length, 4);
+  assert.equal(host.getAttribute("data-mcp-list-layout"), "carousel");
+  assert.equal(listItems(creditList).length, 3);
+  assert.equal(creditList.getAttribute("data-mcp-list-layout"), null);
+});
+
+test("expand on a collection card applies that item then requests fullscreen", async () => {
+  const card = previewCard();
+  const applied = [];
+  const { windowLike, listeners, requested } = expandHost(
+    { widgetId: "projects.preview", data: {} },
+    [card]
+  );
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  const originalApply = ctx.mcpUI.applyData;
+  ctx.mcpUI.applyData = function (next) {
+    applied.push(next);
+    return originalApply.call(ctx.mcpUI, next);
+  };
+
+  ctx.mcpUI.applyData({ records: recordsOf(3) });
+  const root = windowLike.document.getElementById("mcp-ui-root");
+  const expand = listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0];
+  dispatchClick(listeners, expand);
+  await flush();
+
+  assert.equal(applied.some((row) => row && row.id === "kit-2" && row.title === "Kit 2"), true);
+  assert.deepEqual(requested.map((params) => params.mode), ["fullscreen"]);
+  assert.equal(ctx.mcpUI.data().id, "kit-2");
+  assert.equal(ctx.mcpUI.displayMode(), "fullscreen");
+});
+
+test("expand on a collection card executes show with that item id and data", async () => {
+  const card = previewCard();
+  const { windowLike, listeners, requested, calls } = expandHost(
+    { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
+    [card]
+  );
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  ctx.mcpUI.applyData({ records: recordsOf(3) });
+  const root = windowLike.document.getElementById("mcp-ui-root");
+  dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "projects.show");
+  assert.equal(calls[0].arguments.id, "kit-2");
+  assert.equal(calls[0].arguments.title, "Kit 2");
+  assert.deepEqual(requested.map((params) => params.mode), ["fullscreen"]);
+  assert.equal(ctx.mcpUI.data().id, "kit-2");
+  assert.equal(ctx.mcpUI.data().title, "Full Kit 2");
+  assert.equal(ctx.mcpUI.displayMode(), "fullscreen");
+});
+
+test("expand outside a collection card still requests fullscreen", async () => {
+  const card = previewCard();
+  const { windowLike, listeners, requested, calls } = expandHost(
+    { widgetId: "projects.preview", actions: { show: "projects.show" }, data: { id: "solo", title: "Solo" } },
+    [card]
+  );
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  dispatchClick(listeners, card.querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+
+  assert.equal(calls.length, 0);
+  assert.deepEqual(requested.map((params) => params.mode), ["fullscreen"]);
+  assert.equal(ctx.mcpUI.data().title, "Solo");
+  assert.equal(ctx.mcpUI.displayMode(), "fullscreen");
+});

@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.9.0"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.10.0"
 ```
 
 ```bash
@@ -43,7 +43,8 @@ RecordingStudio::MCP_UI.register(
   version: "1.0.0",
   resource_domains: ["https://cdn.example.com"],
   stylesheet: Presskits::Engine.root.join("app/assets/stylesheets/presskits_mcp_card.css"),
-  safelist: [".presskits-mcp-card-detail"]
+  safelist: [".presskits-mcp-card-detail"],
+  actions: { show: "presskits.show" }
 )
 
 RecordingStudio::MCP_UI.register(
@@ -101,7 +102,7 @@ Packaged documents define `window.mcpUI`:
 - `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline` or `fullscreen`. The call always resolves with `{ mode }`. When the host does not list the mode in `availableDisplayModes`, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
 - `mcpUI.displayMode()` is the last applied host mode. `mcpUI.onDisplayMode(listener)` runs when that mode changes.
 
-Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget, and the result of `mcpUI.execute`, share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, `data-mcp-alt-field` copies a string into `img alt`, `data-mcp-html-field` copies sanitized rich text, and `data-mcp-list-field` on a `<template>` clones one copy per array item. Nested templates bind relative to the current item. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
+Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget, and the result of `mcpUI.execute`, share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, `data-mcp-alt-field` copies a string into `img alt`, `data-mcp-html-field` copies sanitized rich text, and `data-mcp-list-field` on a `<template>` clones one copy per array item. Nested templates bind relative to the current item. A root `records` array clones the item card and sets `data-mcp-list-layout` to `empty`, `single`, `row`, or `carousel`. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
 
 ### Open a link
 
@@ -117,7 +118,7 @@ A click on `[data-mcp-link]` calls `preventDefault`, then `mcpUI.openLink`. A no
 
 A compact widget can ask the host for a larger view. Mark the control and let boot request fullscreen, or call `mcpUI.requestDisplayMode` yourself.
 
-- `[data-mcp-expand]` on a clickable control requests `fullscreen`.
+- `[data-mcp-expand]` on a clickable control requests `fullscreen`. On a root collection card (`data-mcp-list-item` from `records`), boot swaps to that item first: `mcpUI.execute("show", item)` when `actions.show` is registered, otherwise `mcpUI.applyData(item)`. Expand on a single record still only requests fullscreen.
 - After start, and when the host sends `ui/notifications/host-context-changed`, the runtime writes `data-mcp-display-mode` and a `mcp-display-mode-*` class on `html` and `#mcp-ui-root`.
 - Listen for `mcp-display-mode` on `document`, or use `mcpUI.onDisplayMode`.
 - JS writes `data-mcp-display-mode` and `mcp-display-mode-*` on `html` and `#mcp-ui-root`. It does not set `--mcp-ui-display-mode`. `widget.css` maps those hooks onto the variable, and a `min-height: 36rem` query sets it to `fullscreen` unless the root is already marked inline.
@@ -170,6 +171,12 @@ A nested `<template data-mcp-list-field>` lives inside the row. Inner bindings r
 ```
 
 `images` and `author.name` read the section item, not the press kit root. A root `[data-mcp-text="title"]` beside this list still binds the kit title.
+
+### Repeat a collection of records
+
+A list tool result `{ records: [ … ] }` paints one card per record. Prefer `<template data-mcp-list-field="records">` around the card. If that template is missing and `#mcp-ui-root` has a single child, boot uses that child as the item. Empty `records` shows nothing. A payload without `records` still binds the one packaged card.
+
+3 or more items become a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next 260px card peeking, including on desktop. 2 items are a short row. 1 item is a single card. Nested lists such as credits stay ordinary lists. Style comes from widget CSS and host FlatPack tokens, not ChatGPT colors.
 
 ### Fill rich text from data
 

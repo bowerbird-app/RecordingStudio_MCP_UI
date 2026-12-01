@@ -86,8 +86,10 @@ module RecordingStudio
         RUNTIME_ATTRS = %w[
           data-kind
           data-mcp-display-mode
+          data-mcp-item-id
           data-mcp-link
           data-mcp-list-item
+          data-mcp-list-layout
           hidden
         ].freeze
 

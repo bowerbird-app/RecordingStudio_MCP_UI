@@ -266,25 +266,81 @@
     return firstElement(source.cloneNode(true));
   }
 
-  function bindList(template, data) {
-    var parent = template.parentNode;
-    if (!parent) return;
-    clearGenerated(template);
-    var items = ownValue(data, template.getAttribute("data-mcp-list-field"));
-    if (!Array.isArray(items)) return;
+  function inListItem(node) {
+    return !!(node && typeof node.closest === "function" && node.closest("[data-mcp-list-item]"));
+  }
+
+  function widgetRoot() {
+    return typeof document.getElementById === "function" ? document.getElementById("mcp-ui-root") : null;
+  }
+
+  function rememberItem(clone, item) {
+    clone._mcpItem = item && typeof item === "object" ? item : null;
+    if (clone._mcpItem && clone._mcpItem.id != null && clone.setAttribute) {
+      clone.setAttribute("data-mcp-item-id", String(clone._mcpItem.id));
+    }
+  }
+
+  function insertAfter(parent, clone, last) {
+    if (typeof parent.insertBefore === "function") {
+      parent.insertBefore(clone, last.nextSibling || null);
+    } else if (typeof parent.appendChild === "function") {
+      parent.appendChild(clone);
+    }
+  }
+
+  function appendClones(template, parent, items) {
     var last = template;
+    var count = 0;
     items.forEach(function (item) {
       var clone = materializeItem(template);
       if (!clone) return;
       if (clone.setAttribute) clone.setAttribute("data-mcp-list-item", "");
+      if (clone.removeAttribute) clone.removeAttribute("hidden");
+      rememberItem(clone, item);
       bindSubtree(clone, item && typeof item === "object" ? item : {});
-      if (typeof parent.insertBefore === "function") {
-        parent.insertBefore(clone, last.nextSibling || null);
-      } else if (typeof parent.appendChild === "function") {
-        parent.appendChild(clone);
-      }
+      insertAfter(parent, clone, last);
       last = clone;
+      count += 1;
     });
+    return count;
+  }
+
+  function collectionField(node) {
+    return node && node.getAttribute ? node.getAttribute("data-mcp-list-field") : null;
+  }
+
+  function isRecordsCollection(template) {
+    return collectionField(template) === "records" && !inListItem(template);
+  }
+
+  function layoutCount(count) {
+    if (count >= 3) return "carousel";
+    if (count === 2) return "row";
+    if (count === 1) return "single";
+    return "empty";
+  }
+
+  function layoutCollection(host, count) {
+    if (!host || !host.setAttribute) return;
+    host.setAttribute("data-mcp-list-layout", layoutCount(count));
+  }
+
+  function clearCollectionLayout(host) {
+    if (host && host.removeAttribute) host.removeAttribute("data-mcp-list-layout");
+  }
+
+  function bindList(template, data) {
+    var parent = template.parentNode;
+    if (!parent) return;
+    clearGenerated(template);
+    var items = ownValue(data, collectionField(template));
+    if (!Array.isArray(items)) {
+      if (isRecordsCollection(template)) clearCollectionLayout(parent);
+      return;
+    }
+    var count = appendClones(template, parent, items);
+    if (isRecordsCollection(template)) layoutCollection(parent, count);
   }
 
   function bindLists(scope, data) {
@@ -298,7 +354,57 @@
     });
   }
 
+  function hasRecordsTemplate(scope) {
+    var found = false;
+    collect(scope, "data-mcp-list-field").forEach(function (node) {
+      if (found || node === scope) return;
+      if (collectionField(node) === "records" && !inListItem(node)) found = true;
+    });
+    return found;
+  }
+
+  function originalChildren(parent) {
+    var kids = [];
+    var child = parent && parent.firstChild;
+    while (child) {
+      if (child.nodeType === 1 && (!child.getAttribute || child.getAttribute("data-mcp-list-item") == null)) {
+        var tag = tagNameOf(child);
+        if (tag !== "script") kids.push(child);
+      }
+      child = child.nextSibling;
+    }
+    return kids;
+  }
+
+  function setHidden(node, hidden) {
+    if (!node) return;
+    if (hidden) {
+      if (node.setAttribute) node.setAttribute("hidden", "");
+    } else if (node.removeAttribute) {
+      node.removeAttribute("hidden");
+    }
+  }
+
+  function bindRootRecords(data) {
+    var root = widgetRoot();
+    if (!root || hasRecordsTemplate(root)) return;
+    var originals = originalChildren(root);
+    if (originals.length !== 1) return;
+    var prototype = originals[0];
+    if (tagNameOf(prototype) === "template") return;
+    clearGenerated(prototype);
+    var items = ownValue(data, "records");
+    if (!Array.isArray(items)) {
+      setHidden(prototype, false);
+      clearCollectionLayout(root);
+      return;
+    }
+    setHidden(prototype, true);
+    layoutCollection(root, appendClones(prototype, root, items));
+  }
+
   function paint(data) {
+    bindRootRecords(data);
     bindSubtree(document, data);
   }
 
@@ -325,7 +431,42 @@
     var expand = target.closest("[data-mcp-expand]");
     if (!expand || !root.mcpUI || typeof root.mcpUI.requestDisplayMode !== "function") return;
     if (event.preventDefault) event.preventDefault();
-    root.mcpUI.requestDisplayMode("fullscreen").catch(function () {
+    expandToFullscreen(collectionItemFrom(expand));
+  }
+
+  function collectionItemFrom(expand) {
+    var node = expand.closest("[data-mcp-list-item]");
+    if (!node) return null;
+    var parent = node.parentNode;
+    if (parent && typeof parent.closest === "function" && parent.closest("[data-mcp-list-item]")) {
+      return null;
+    }
+    var item = node._mcpItem;
+    return item && typeof item === "object" ? item : null;
+  }
+
+  function showActionAlias() {
+    var config = root.mcpUI.config && root.mcpUI.config();
+    var actions = config && config.actions;
+    if (!actions || typeof actions !== "object" || Array.isArray(actions)) return null;
+    if (!Object.prototype.hasOwnProperty.call(actions, "show")) return null;
+    return typeof actions.show === "string" && actions.show ? "show" : null;
+  }
+
+  function expandToFullscreen(item) {
+    var next = Promise.resolve();
+    if (item) {
+      if (showActionAlias() && typeof root.mcpUI.execute === "function") {
+        next = root.mcpUI.execute("show", item).catch(function () {
+          if (typeof root.mcpUI.applyData === "function") root.mcpUI.applyData(item);
+        });
+      } else if (typeof root.mcpUI.applyData === "function") {
+        root.mcpUI.applyData(item);
+      }
+    }
+    Promise.resolve(next).then(function () {
+      return root.mcpUI.requestDisplayMode("fullscreen");
+    }).catch(function () {
       return null;
     });
   }
