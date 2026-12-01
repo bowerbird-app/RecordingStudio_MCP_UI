@@ -464,7 +464,10 @@
   }
 
   function restoreCollection() {
-    if (expandPending) expandCancelled = true;
+    if (expandPending) {
+      expandCancelled = true;
+      settleExpand(expandToken);
+    }
     if (!expandedFromCollection || !collectionData) return;
     expandedFromCollection = false;
     applyCollectionData();
@@ -473,7 +476,6 @@
   function settleExpand(token) {
     if (token !== expandToken) return;
     expandPending = false;
-    expandCancelled = false;
   }
 
   function reapplyCollectionIfStale(token) {
@@ -490,24 +492,14 @@
     if (item) {
       collectionData = typeof root.mcpUI.data === "function" ? root.mcpUI.data() : null;
       expandedFromCollection = true;
-      var timeoutId;
-      var timedOut = new Promise(function (_, reject) {
-        timeoutId = root.setTimeout(function () {
-          reject(new Error("Request timed out"));
-        }, 60000);
-      });
-      show = Promise.race([
-        root.mcpUI.execute("show", { id: item.id }),
-        timedOut
-      ]).then(function (result) {
-        if (timeoutId != null) root.clearTimeout(timeoutId);
+      show = root.mcpUI.execute("show", { id: item.id }).then(function (result) {
         reapplyCollectionIfStale(token);
         return result;
       }).catch(function () {
-        if (timeoutId != null) root.clearTimeout(timeoutId);
         reapplyCollectionIfStale(token);
+        var stale = expandCancelled || token !== expandToken;
         settleExpand(token);
-        if (expandCancelled || token !== expandToken) return;
+        if (stale) return;
         if (typeof root.mcpUI.applyData === "function") root.mcpUI.applyData(item);
       });
     }

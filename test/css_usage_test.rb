@@ -124,6 +124,8 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[data-mcp-list-layout]"
     assert_includes filtered, "[data-mcp-list-empty]"
     assert_includes filtered, "[data-mcp-item-id]"
+    assert_equal %w[data-mcp-item-id data-mcp-list-empty data-mcp-list-layout],
+                 RecordingStudio::McpUi::CssUsageRecords::RECORDS_RUNTIME_ATTRS
     assert_includes filtered, "[data-kind]"
     assert_includes filtered, "[data-mcp-display-mode]"
     assert_includes filtered, ".mcp-display-mode-inline"

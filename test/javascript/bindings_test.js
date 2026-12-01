@@ -426,10 +426,12 @@ function flush() {
 
 function deferred() {
   let resolve;
-  const promise = new Promise((done) => {
+  let reject;
+  const promise = new Promise((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function img(field, src, altField, alt) {
@@ -1500,31 +1502,19 @@ test("a slow show for kit-1 then a fast show for kit-2 never paints kit-1 after 
   assert.equal(ctx.mcpUI.data().id, "kit-2");
 });
 
-test("a show timeout does not block a later expand", async () => {
-  const timeouts = [];
+test("returning to inline while show hangs does not block a later expand", async () => {
+  const pending = deferred();
   const { windowLike, listeners, calls, parent } = expandHost(
     { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
     [previewCard(true)],
     {
-      hangDisplayMode: true,
-      onToolCall() {
-        return new Promise(function () {});
+      onToolCall(params) {
+        const args = params.arguments || {};
+        if (args.id === "kit-1") return pending.promise;
+        return { id: args.id, title: "Full " + String(args.id || "").replace(/^kit-/, "Kit ") };
       }
     }
   );
-  const realSetTimeout = windowLike.setTimeout;
-  const realClearTimeout = windowLike.clearTimeout;
-  windowLike.setTimeout = function (fn, ms) {
-    if (ms === 60000) {
-      timeouts.push(fn);
-      return timeouts.length;
-    }
-    return realSetTimeout(fn, ms);
-  };
-  windowLike.clearTimeout = function (id) {
-    if (typeof id === "number" && id <= timeouts.length) return;
-    return realClearTimeout(id);
-  };
   const ctx = loadEngine(windowLike, { sdk: true });
   await flush();
 
@@ -1537,8 +1527,6 @@ test("a show timeout does not block a later expand", async () => {
   await flush();
   assert.equal(calls.length, 1);
 
-  timeouts.forEach((fn) => fn());
-  await flush();
   parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
   await flush();
   dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
@@ -1546,6 +1534,48 @@ test("a show timeout does not block a later expand", async () => {
 
   assert.equal(calls.length, 2);
   assert.equal(calls[1].arguments.id, "kit-2");
+  pending.resolve({
+    isError: true,
+    content: [{ type: "text", text: "cancelled" }]
+  });
+  await flush();
+});
+
+test("a failed show after returning to inline keeps the carousel", async () => {
+  const pending = deferred();
+  const { windowLike, listeners, parent } = expandHost(
+    { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
+    [previewCard(true)],
+    {
+      onToolCall() {
+        return pending.promise.then(function () {
+          return {
+            isError: true,
+            content: [{ type: "text", text: "missing" }]
+          };
+        });
+      }
+    }
+  );
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+
+  ctx.mcpUI.applyData({ records: recordsOf(3) });
+  const root = windowLike.document.getElementById("mcp-ui-root");
+  dispatchClick(listeners, listItems(root)[0].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+
+  parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
+  await flush();
+  assert.equal(listItems(root).length, 3);
+
+  pending.resolve();
+  await flush();
+
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+  assert.equal(listItems(root).length, 3);
+  assert.equal(ctx.mcpUI.data().records && ctx.mcpUI.data().records.length, 3);
+  assert.equal(ctx.mcpUI.data().id, undefined);
 });
 
 test("a late show does not wipe the restored carousel", async () => {

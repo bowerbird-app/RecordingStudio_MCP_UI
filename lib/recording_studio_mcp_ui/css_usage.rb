@@ -74,56 +74,10 @@ module RecordingStudio
         end
       end
 
-      module IndexHtml
-        private
-
-        def index_html(html)
-          index_classes(html)
-          index_ids(html)
-          index_tags(html)
-        end
-
-        def index_classes(html)
-          html.scan(/class\s*=\s*"([^"]*)"/i) { |value| add_classes(value.first) }
-          html.scan(/class\s*=\s*'([^']*)'/i) { |value| add_classes(value.first) }
-        end
-
-        def index_ids(html)
-          html.scan(/\sid\s*=\s*"([^"]*)"/i) { |value| @ids << value.first }
-          html.scan(/\sid\s*=\s*'([^']*)'/i) { |value| @ids << value.first }
-        end
-
-        def index_tags(html)
-          html.scan(/<([A-Za-z][A-Za-z0-9:-]*)/) { |value| @tags << value.first.downcase }
-          html.scan(/<[^>]+>/) { |tag| index_tag_attrs(tag) }
-        end
-
-        def index_tag_attrs(tag)
-          tag.scan(/\s([A-Za-z_:][\w:.-]*)/) { |value| @attrs << value.first.downcase }
-        end
-
-        def add_classes(value)
-          value.to_s.split(/\s+/).each { |name| @classes << name unless name.empty? }
-        end
-      end
-
       class Index
-        include IndexHtml
+        include CssUsageRecords
 
-        SANITIZE_TAGS = %w[
-          a
-          blockquote
-          br
-          em
-          h2
-          h3
-          h4
-          li
-          ol
-          p
-          strong
-          ul
-        ].freeze
+        SANITIZE_TAGS = %w[a blockquote br em h2 h3 h4 li ol p strong ul].freeze
         RUNTIME_CLASSES = %w[
           hidden
           is-dirty
@@ -134,11 +88,8 @@ module RecordingStudio
         RUNTIME_ATTRS = %w[
           data-kind
           data-mcp-display-mode
-          data-mcp-item-id
           data-mcp-link
-          data-mcp-list-empty
           data-mcp-list-item
-          data-mcp-list-layout
           hidden
         ].freeze
 
@@ -170,6 +121,7 @@ module RecordingStudio
         def seed_runtime
           RUNTIME_CLASSES.each { |name| @classes << name }
           RUNTIME_ATTRS.each { |name| @attrs << name }
+          RECORDS_RUNTIME_ATTRS.each { |name| @attrs << name }
           SANITIZE_TAGS.each { |name| @tags << name }
         end
 
@@ -185,6 +137,35 @@ module RecordingStudio
           CssSelectors.ids(text).each { |name| @ids << name }
           CssSelectors.attrs(text).each { |name| @attrs << name }
           CssSelectors.elements(text).each { |name| @tags << name }
+        end
+
+        def index_html(html)
+          index_classes(html)
+          index_ids(html)
+          index_tags(html)
+        end
+
+        def index_classes(html)
+          html.scan(/class\s*=\s*"([^"]*)"/i) { |value| add_classes(value.first) }
+          html.scan(/class\s*=\s*'([^']*)'/i) { |value| add_classes(value.first) }
+        end
+
+        def index_ids(html)
+          html.scan(/\sid\s*=\s*"([^"]*)"/i) { |value| @ids << value.first }
+          html.scan(/\sid\s*=\s*'([^']*)'/i) { |value| @ids << value.first }
+        end
+
+        def index_tags(html)
+          html.scan(/<([A-Za-z][A-Za-z0-9:-]*)/) { |value| @tags << value.first.downcase }
+          html.scan(/<[^>]+>/) { |tag| index_tag_attrs(tag) }
+        end
+
+        def index_tag_attrs(tag)
+          tag.scan(/\s([A-Za-z_:][\w:.-]*)/) { |value| @attrs << value.first.downcase }
+        end
+
+        def add_classes(value)
+          value.to_s.split(/\s+/).each { |name| @classes << name unless name.empty? }
         end
 
         def keep_selector?(selector)
