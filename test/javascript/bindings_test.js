@@ -1502,15 +1502,19 @@ test("a slow show for kit-1 then a fast show for kit-2 never paints kit-1 after 
   assert.equal(ctx.mcpUI.data().id, "kit-2");
 });
 
-test("returning to inline while show hangs does not block a later expand", async () => {
+test("a hung kit-1 show keeps the expand lock after return to inline", async () => {
   const pending = deferred();
-  const { windowLike, listeners, calls, parent } = expandHost(
+  const { windowLike, listeners, requested, calls, parent } = expandHost(
     { widgetId: "projects.preview", actions: { show: "projects.show" }, data: {} },
     [previewCard(true)],
     {
       onToolCall(params) {
         const args = params.arguments || {};
-        if (args.id === "kit-1") return pending.promise;
+        if (args.id === "kit-1") {
+          return pending.promise.then(function () {
+            return { id: "kit-1", title: "Full Kit 1" };
+          });
+        }
         return { id: args.id, title: "Full " + String(args.id || "").replace(/^kit-/, "Kit ") };
       }
     }
@@ -1523,22 +1527,34 @@ test("returning to inline while show hangs does not block a later expand", async
   dispatchClick(listeners, listItems(root)[0].querySelectorAll("[data-mcp-expand]")[0]);
   await flush();
   assert.equal(calls.length, 1);
-  dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
-  await flush();
-  assert.equal(calls.length, 1);
+  assert.equal(calls[0].arguments.id, "kit-1");
+  assert.equal(requested.length, 1);
 
   parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
   await flush();
+  assert.equal(listItems(root).length, 3);
+
+  const blocked = dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
+  await flush();
+  assert.equal(blocked.prevented, true);
+  assert.equal(calls.length, 1);
+  assert.equal(requested.length, 1);
+
+  pending.resolve();
+  await flush();
+
+  assert.equal(ctx.mcpUI.displayMode(), "inline");
+  assert.equal(ctx.mcpUI.data().id, undefined);
+  assert.equal(ctx.mcpUI.data().records && ctx.mcpUI.data().records.length, 3);
+  assert.equal(listItems(root).length, 3);
+
   dispatchClick(listeners, listItems(root)[1].querySelectorAll("[data-mcp-expand]")[0]);
   await flush();
 
   assert.equal(calls.length, 2);
   assert.equal(calls[1].arguments.id, "kit-2");
-  pending.resolve({
-    isError: true,
-    content: [{ type: "text", text: "cancelled" }]
-  });
-  await flush();
+  assert.equal(requested.length, 2);
+  assert.equal(ctx.mcpUI.data().id, "kit-2");
 });
 
 test("a failed show after returning to inline keeps the carousel", async () => {

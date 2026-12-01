@@ -466,7 +466,6 @@
   function restoreCollection() {
     if (expandPending) {
       expandCancelled = true;
-      settleExpand(expandToken);
     }
     if (!expandedFromCollection || !collectionData) return;
     expandedFromCollection = false;
