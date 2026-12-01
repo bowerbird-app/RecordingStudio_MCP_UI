@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.9.0] - 2026-11-30
 
 ### Changed
-- Packaged documents no longer copy the host `compiled_css_path` or FlatPack `application.css` in full. The packager keeps `:root` / `html` / `body` / universal rules and selectors used by that widget's HTML. `@import` in those sheets is dropped. FlatPack `variables.css` and MCP UI `widget.css` stay complete.
+- Packaged documents no longer copy the host `compiled_css_path` or FlatPack `application.css` in full. The packager keeps `:root` / `html` / `body` / universal rules and selectors used by that widget's HTML. `@import` in those sheets is dropped. FlatPack `variables.css` and MCP UI `widget.css` stay complete. A backslash outside a CSS string skips the next byte, so Tailwind selectors such as `.before\:content-\[\'\'\]` do not cut off later utilities, `@property`, or `@keyframes`.
 - `register` accepts optional `stylesheet:` (one local path or an array). Those files are inlined after the purged host CSS and are not purged. Relative paths resolve from `Rails.root`. Missing paths warn once and are skipped. The path list is part of the reload contract.
-- `register` accepts optional `safelist:` selectors that survive the trim. Runtime classes and attributes the packaged JS toggles (`hidden`, `[hidden]`, `data-mcp-link`, `data-mcp-list-item`, `data-kind`, `data-state`, `data-mcp-display-mode`, `mcp-display-mode-*`, `is-saving`, `is-dirty`, `is-open`) are always kept, along with sanitizer tags from `boot.js`.
+- `register` accepts optional `safelist:` selectors that survive the trim. Each entry must be a String or Symbol without `{` or `}`. Runtime classes and attributes the packaged JS toggles (`hidden`, `[hidden]`, `data-mcp-link`, `data-mcp-list-item`, `data-kind`, `data-mcp-display-mode`, `mcp-display-mode-*`, `is-saving`, `is-dirty`) are always kept, along with sanitizer tags from `boot.js`. `is-open` and `data-state` are not set by this gem's JS; keep those selectors with `safelist:` if a host stylesheet needs them.
 
 ### Added
 - `#mcp-ui-root` sets `--mcp-ui-display-mode` to `inline` or `fullscreen` from the JS-painted `data-mcp-display-mode` / `mcp-display-mode-*` hooks. When those attributes are absent, `@media (min-height: 36rem)` sets the variable to `fullscreen` unless the root is already marked inline.

@@ -365,6 +365,38 @@ class PackagerTest < Minitest::Test
     end
   end
 
+  def test_package_escapes_style_close_in_inlined_css
+    Dir.mktmpdir do |dir|
+      host_css = File.join(dir, "host.css")
+      File.write(host_css, ".mcp-ui-body{content:'</style>'}")
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = host_css
+
+      document = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+
+      assert_includes document.html, "content:'<\\/style>'"
+      refute_includes document.html, "<style>.mcp-ui-body{content:'</style>'}</style>"
+    end
+  end
+
+  def test_package_host_css_cache_sees_rewritten_file
+    Dir.mktmpdir do |dir|
+      host_css = File.join(dir, "host.css")
+      File.write(host_css, ".mcp-ui-body { color: red; }")
+      RecordingStudio::MCP_UI.configuration.compiled_css_path = host_css
+
+      first = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+      assert_includes first.html, ".mcp-ui-body { color: red; }"
+
+      File.write(host_css, ".mcp-ui-body { color: blue; }")
+      later = Time.now + 2
+      File.utime(later, later, host_css)
+
+      second = RecordingStudio::MCP_UI.package("projects.preview", data: { title: "Beach House" })
+      assert_includes second.html, ".mcp-ui-body { color: blue; }"
+      refute_includes second.html, ".mcp-ui-body { color: red; }"
+    end
+  end
+
   def test_package_keeps_safelist_host_selectors
     Dir.mktmpdir do |dir|
       host_css = File.join(dir, "host.css")

@@ -117,9 +117,17 @@ module RecordingStudio
 
         def self.safelist(value)
           Array(value).filter_map do |selector|
-            next if selector.blank?
+            next if selector.nil?
 
-            selector.to_s.strip
+            unless selector.is_a?(String) || selector.is_a?(Symbol)
+              raise ArgumentError, "safelist: entries must be String or Symbol"
+            end
+
+            text = selector.to_s.strip
+            next if text.empty?
+            raise ArgumentError, "safelist: entries cannot include { or }" if text.match?(/[{}]/)
+
+            text
           end
         end
 

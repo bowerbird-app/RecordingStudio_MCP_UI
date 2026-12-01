@@ -13,6 +13,9 @@ module RecordingStudio
         @mutex.synchronize do
           return @entries[key] if @entries.key?(key)
 
+          path_s = path.to_s
+          mtime = key[1]
+          @entries.delete_if { |cached, _| cached[0] == path_s && cached[1] < mtime }
           @entries[key] = yield(File.read(path))
         end
       end

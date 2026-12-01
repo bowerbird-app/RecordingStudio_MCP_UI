@@ -55,13 +55,14 @@ module RecordingStudio
         def skipped_comment_or_string?
           if comment_start?
             skip_comment
-            true
           elsif quote?
             skip_string
-            true
+          elsif peek == "\\"
+            2.times { read_byte }
           else
-            false
+            return false
           end
+          true
         end
 
         def skip_until_open

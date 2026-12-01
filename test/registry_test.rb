@@ -164,6 +164,23 @@ class RegistryTest < Minitest::Test
     assert_match(/already registered/, error.message)
   end
 
+  def test_safelist_rejects_non_string_and_braces
+    assert_raises(ArgumentError) do
+      RecordingStudio::MCP_UI.register(
+        "projects.preview",
+        component: PreviewComponent,
+        safelist: [{ pattern: ".is-open" }]
+      )
+    end
+    assert_raises(ArgumentError) do
+      RecordingStudio::MCP_UI.register(
+        "projects.preview",
+        component: PreviewComponent,
+        safelist: [".is-open { display: block }"]
+      )
+    end
+  end
+
   def test_relative_stylesheet_expands_from_rails_root
     widget = RecordingStudio::MCP_UI.register(
       "projects.preview",

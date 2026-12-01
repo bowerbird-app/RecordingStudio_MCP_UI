@@ -132,6 +132,7 @@ A compact widget can ask the host for a larger view. Mark the control and let bo
   .presskits-mcp-card-detail { display: block; }
 }
 ```
+Firefox does not support `style()` container queries, so that branch does not apply there. Pair it with a class or attribute fallback the runtime already paints (`data-mcp-display-mode` / `mcp-display-mode-*`) when the widget must look right in Firefox.
 - Collapse back with `mcpUI.requestDisplayMode("inline")`, or let the host close fullscreen with its own control.
 
 When the host does not list the mode in `availableDisplayModes`, the click does nothing and the widget stays inline. Do not detect hosts or add `_meta` keys.
@@ -185,7 +186,7 @@ Package an empty node. The tool result fills it at runtime. Packaged JSON keeps 
 1. `app/assets/stylesheets/recording_studio_mcp_ui/widget.css`
 2. FlatPack `variables.css` in full, then the rules in `application.css` whose selectors the rendered widget uses. `@import` in `application.css` does not load in the iframe and is dropped.
 3. Host CSS from `configuration.compiled_css_path` — one local path or an array of local paths, in order (dummy uses Tailwind then `app/assets/stylesheets/mcp_ui_widget.css`). Only rules the widget HTML uses are kept, so a full Tailwind build is not copied into every resource.
-4. Optional `stylesheet:` files from `register`. Those files are not purged. Later files win. Missing paths log a warning and are skipped. Relative paths are resolved from `Rails.root`. Pass an absolute path for files that live in another gem. Optional `safelist:` keeps extra host/FlatPack selectors that JavaScript may add after paint.
+4. Optional `stylesheet:` files from `register`. Those files are not purged. Later files win. Missing paths log a warning and are skipped. Relative paths are resolved from `Rails.root`. Pass an absolute path for files that live in another gem. Optional `safelist:` keeps extra host/FlatPack selectors that JavaScript may add after paint. Each `safelist:` entry must be a String or Symbol and cannot include `{` or `}`.
 5. The official SDK IIFE (`vendor/ext-apps.iife.js`)
 6. The host's prebuilt widget script from `configuration.widget_script_path`, when that file exists
 7. `runtime.js`, `controllers/editor_controller.js`, and `boot.js`

@@ -79,7 +79,6 @@ module RecordingStudio
         RUNTIME_CLASSES = %w[
           hidden
           is-dirty
-          is-open
           is-saving
           mcp-display-mode-fullscreen
           mcp-display-mode-inline
@@ -89,7 +88,6 @@ module RecordingStudio
           data-mcp-display-mode
           data-mcp-link
           data-mcp-list-item
-          data-state
           hidden
         ].freeze
 

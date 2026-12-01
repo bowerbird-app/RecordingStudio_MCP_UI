@@ -48,7 +48,7 @@ module RecordingStudio
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta http-equiv="Content-Security-Policy" content="#{CSP}">
             <title>#{title}</title>
-            <style>#{Assets.css(html: inner_html, widget: @widget)}</style>
+            <style>#{Assets.css(html: inner_html, widget: @widget).to_s.gsub(%r{</style}i, '<\\/style')}</style>
           </head>
         HTML
       end
