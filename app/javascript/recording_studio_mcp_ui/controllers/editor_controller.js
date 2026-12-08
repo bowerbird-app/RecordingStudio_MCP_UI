@@ -412,5 +412,5 @@
     markEdited(rootEl);
   }
 
-  root.McpEditorController = { connect: connect };
+  root.McpEditorController = { connect: connect, collect: collect };
 })(window);

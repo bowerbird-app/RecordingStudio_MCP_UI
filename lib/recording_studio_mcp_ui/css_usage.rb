@@ -121,7 +121,7 @@ module RecordingStudio
         def seed_runtime
           RUNTIME_CLASSES.each { |name| @classes << name }
           RUNTIME_ATTRS.each { |name| @attrs << name }
-          RECORDS_RUNTIME_ATTRS.each { |name| @attrs << name }
+          (RECORDS_RUNTIME_ATTRS + CALL_RUNTIME_ATTRS).each { |name| @attrs << name }
           SANITIZE_TAGS.each { |name| @tags << name }
         end
 

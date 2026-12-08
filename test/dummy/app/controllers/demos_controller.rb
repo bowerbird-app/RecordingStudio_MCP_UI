@@ -4,7 +4,6 @@ class DemosController < ApplicationController
   def show
     @project = visible_project!
     @data = Demo::ProjectPayload.call(@project)
-    @inner_html = RecordingStudio::MCP_UI.render("projects.preview", data: @data)
   end
 
   def edit

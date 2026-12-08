@@ -1,13 +1,23 @@
-<% dummy_page_nav(title: "Project preview", back_url: root_path) %>
+<% dummy_page_nav(title: "Project card", back_url: root_path) %>
 
 <div class="flex w-full flex-col gap-6">
   <%= render FlatPack::PageTitle::Component.new(
-    title: "Demo A — read-only card",
-    subtitle: "Registration, lookup, ViewComponent rendering, and MCP Apps HTML packaging.",
+    title: "Demo A — project card",
+    subtitle: "Pin the card, or leave a note in the big view.",
     variant: :h1
   ) %>
 
-  <%= @inner_html %>
+  <iframe
+    id="mcp-ui-frame"
+    class="min-h-96 w-full rounded-lg border border-current"
+    src="<%= document_demo_path(@project, widget: "projects.preview") %>"
+    data-project="<%= ERB::Util.html_escape(@data.to_json) %>"
+    data-save-url="<%= save_demo_path(@project) %>"
+    data-project-id="<%= @project.id %>"
+    sandbox="allow-scripts allow-same-origin"
+    title="Project card"
+  ></iframe>
+  <%= javascript_tag Rails.root.join("app/javascript/mcp_apps_demo_host.js").read %>
 
   <p class="text-sm">
     <%= link_to "Open packaged MCP document", document_demo_path(@project, widget: "projects.preview") %>

@@ -3,7 +3,7 @@
 <div class="flex w-full flex-col gap-6">
   <%= render FlatPack::PageTitle::Component.new(
     title: "MCP UI Demo",
-    subtitle: "Two complete dummy widgets: a read-only project card and an editor that saves through projects.update.",
+    subtitle: "Two project widgets: a card you can pin, and an editor that saves.",
     variant: :h1
   ) %>
 
@@ -11,14 +11,14 @@
     <%= render FlatPack::Card::Component.new do |card| %>
       <% card.header do %>
         <%= render FlatPack::PageTitle::Component.new(
-          title: "Demo A — read-only card",
-          subtitle: "Registration, lookup, rendering, and HTML packaging.",
+          title: "Demo A — project card",
+          subtitle: "Pin the card, or leave a note in the big view.",
           variant: :h3,
           class: "mb-0 pb-0"
         ) %>
       <% end %>
       <% card.body do %>
-        <p class="text-sm leading-6">A Project preview widget showing title, description, and status.</p>
+        <p class="text-sm leading-6">A project card with its title, description, and status.</p>
       <% end %>
       <% card.footer do %>
         <% if @project %>

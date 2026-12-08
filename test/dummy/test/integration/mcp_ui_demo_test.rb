@@ -19,17 +19,13 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "preview widget renders project fields" do
+  test "preview page hosts the packaged project card" do
     get demo_path(@project)
 
     assert_response :success
-    assert_includes response.body, "Beach House"
-    assert_includes response.body, "A coastal recording project."
-    assert_includes response.body, "active"
-    assert_includes response.body, "Open project"
-    assert_includes response.body, "See it big"
-    assert_includes response.body, 'data-mcp-link-field="url"'
-    assert_includes response.body, "fp-button"
+    assert_includes response.body, "mcp-ui-frame"
+    assert_includes response.body, document_demo_path(@project, widget: "projects.preview")
+    assert_includes response.body, "availableDisplayModes"
   end
 
   test "packaged preview keeps the closed CSP and the open-link control" do
@@ -49,9 +45,21 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
       "form-action 'none'"
     ].join("; ")
     assert_includes response.body, %(content="#{policy}")
-    assert_includes response.body, 'data-mcp-link-field="url"'
+    assert_includes response.body, "Beach House"
+    assert_includes response.body, "A coastal recording project."
+    assert_includes response.body, "active"
     assert_includes response.body, "Open project"
     assert_includes response.body, "See it big"
+    assert_includes response.body, "Pin"
+    assert_includes response.body, "Leave a note"
+    assert_includes response.body, "Send note"
+    assert_includes response.body, "Not pinned"
+    assert_includes response.body, 'data-mcp-link-field="url"'
+    assert_includes response.body, 'data-mcp-call="projects.pin"'
+    assert_includes response.body, "data-mcp-pressed"
+    assert_includes response.body, 'aria-pressed="false"'
+    assert_includes response.body, 'data-mcp-form="projects.note"'
+    assert_match(/<input[^>]*name="note"[^>]*data-mcp-field|data-mcp-field[^>]*name="note"/, response.body)
     assert_includes response.body, "fp-button"
     assert_includes response.body, "No link transport"
     assert_includes response.body, "[data-mcp-link]"
@@ -60,6 +68,8 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     config = JSON.parse(response.body[%r{id="mcp-ui-config">(?<json>.*?)</script>}m, :json])
     assert_equal "https://example.com/demos/#{@project.id}", config.dig("data", "url")
     assert_equal "projects.show", config.dig("actions", "show")
+    assert_equal "projects.pin", config.dig("actions", "pin")
+    assert_equal "projects.note", config.dig("actions", "note")
     refute_includes response.body, %(href="https://example.com/demos/#{@project.id}")
     refute_includes response.body, "connect-src 'self'"
     refute_includes response.body, "frame-src 'self'"

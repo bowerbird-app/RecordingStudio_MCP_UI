@@ -1,0 +1,520 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { attachMockHost } = require("./mcp_apps_host_mock");
+
+const ENGINE_JS = path.join(__dirname, "../../app/javascript/recording_studio_mcp_ui");
+
+function classList(store) {
+  return {
+    add(name) { store[name] = true; },
+    remove(name) { delete store[name]; },
+    contains(name) { return !!store[name]; }
+  };
+}
+
+function matches(node, selector) {
+  if (selector.charAt(0) === "[" && selector.charAt(selector.length - 1) === "]") {
+    const body = selector.slice(1, -1);
+    if (body.indexOf("=") !== -1) return false;
+    return node.getAttribute(body) != null;
+  }
+  return String(node.tagName).toLowerCase() === String(selector).toLowerCase();
+}
+
+function closest(node, selector) {
+  let current = node;
+  while (current && current.nodeType === 1) {
+    if (matches(current, selector)) return current;
+    current = current.parentNode;
+  }
+  return null;
+}
+
+function queryAll(node, selector) {
+  const found = [];
+  function walk(current) {
+    (current.children || []).forEach((child) => {
+      if (child.nodeType === 1 && matches(child, selector)) found.push(child);
+      walk(child);
+    });
+  }
+  walk(node);
+  return found;
+}
+
+function el(tag, attrs) {
+  const node = {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    nodeName: String(tag).toUpperCase(),
+    attrs: {},
+    children: [],
+    parentNode: null,
+    disabled: false,
+    hidden: false,
+    type: "",
+    value: "",
+    style: {},
+    checked: false,
+    classNames: {},
+    _text: "",
+    get textContent() {
+      if (node.children.length) return node.children.map((child) => child.textContent).join("");
+      return node._text;
+    },
+    set textContent(value) {
+      node.children = [];
+      node._text = value == null ? "" : String(value);
+    },
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(node.attrs, name) ? node.attrs[name] : null;
+    },
+    setAttribute(name, value) {
+      node.attrs[name] = String(value);
+      if (name === "type") node.type = String(value);
+    },
+    removeAttribute(name) {
+      delete node.attrs[name];
+    },
+    closest(selector) { return closest(node, selector); },
+    getBoundingClientRect() { return { height: 100, width: 400 }; },
+    querySelectorAll(selector) { return queryAll(node, selector); },
+    appendChild(child) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = node;
+      node.children.push(child);
+      return child;
+    },
+    removeChild(child) {
+      const index = node.children.indexOf(child);
+      if (index !== -1) node.children.splice(index, 1);
+      child.parentNode = null;
+      return child;
+    }
+  };
+  node.classList = classList(node.classNames);
+  Object.keys(attrs || {}).forEach((name) => {
+    if (name === "text") node.textContent = attrs[name];
+    else if (name === "value") node.value = attrs[name];
+    else node.setAttribute(name, attrs[name]);
+  });
+  return node;
+}
+
+function card() {
+  const root = el("div", { id: "mcp-ui-root" });
+  const title = el("span", { "data-mcp-text": "title", text: "Beach" });
+  const label = el("span", { "data-mcp-text": "pin_label", text: "Not pinned" });
+  const pin = el("button", {
+    type: "button",
+    "data-mcp-call": "projects.pin",
+    "data-mcp-args": JSON.stringify({ id: "proj-1" }),
+    "data-mcp-pressed": "false",
+    "aria-pressed": "false"
+  });
+  const opener = el("button", { type: "button", "data-mcp-form": "projects.note" });
+  const form = el("form", { "data-mcp-form": "projects.note", hidden: "hidden" });
+  form.hidden = true;
+  const note = el("input", { type: "text", name: "note", "data-mcp-field": "", value: "" });
+  const meta = el("input", { type: "text", name: "meta[label]", "data-mcp-field": "", value: "Hello" });
+  const submit = el("button", { type: "submit" });
+  form.appendChild(note);
+  form.appendChild(meta);
+  form.appendChild(submit);
+  root.appendChild(title);
+  root.appendChild(label);
+  root.appendChild(pin);
+  root.appendChild(opener);
+  root.appendChild(form);
+  return { root, title, label, pin, opener, form, note, meta, submit };
+}
+
+function makeWindow(config, root, listeners) {
+  const documentElement = el("html");
+  const body = el("body");
+  body.appendChild(root);
+  documentElement.appendChild(body);
+  const windowLike = {
+    URL,
+    Promise,
+    console,
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+    document: {
+      readyState: "complete",
+      documentElement,
+      body,
+      getElementById(id) {
+        if (id === "mcp-ui-config") return { textContent: JSON.stringify(config) };
+        if (id === "mcp-ui-root") return root;
+        return null;
+      },
+      querySelectorAll(selector) { return queryAll(documentElement, selector); },
+      addEventListener(type, fn) {
+        (listeners[type] = listeners[type] || []).push(fn);
+      },
+      dispatchEvent() { return true; },
+      createElement(tag) { return el(tag); }
+    },
+    CustomEvent: class CustomEvent {
+      constructor(type, init) {
+        this.type = type;
+        this.detail = init && init.detail;
+      }
+    },
+    innerWidth: 400,
+    requestAnimationFrame(fn) { fn(); },
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    postMessage() {},
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  windowLike.window = windowLike;
+  windowLike.self = windowLike;
+  windowLike.parent = windowLike;
+  return windowLike;
+}
+
+function load(windowLike) {
+  const context = vm.createContext(windowLike);
+  ["vendor/ext-apps.iife.js", "runtime.js", "controllers/editor_controller.js", "boot.js"].forEach((file) => {
+    vm.runInContext(
+      fs.readFileSync(path.join(ENGINE_JS, file), "utf8"),
+      context,
+      { filename: file }
+    );
+  });
+  return context;
+}
+
+async function flush() {
+  for (let i = 0; i < 12; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+function fire(listeners, type, target, extra) {
+  const event = {
+    target,
+    prevented: false,
+    preventDefault() { event.prevented = true; }
+  };
+  Object.keys(extra || {}).forEach((key) => {
+    event[key] = extra[key];
+  });
+  (listeners[type] || []).forEach((fn) => fn(event));
+  return event;
+}
+
+const ACTIONS = { pin: "projects.pin", note: "projects.note", show: "projects.show" };
+
+async function startWidget(options) {
+  options = options || {};
+  const parts = card();
+  const listeners = {};
+  const calls = [];
+  const modes = [];
+  const config = {
+    widgetId: "projects.preview",
+    actions: options.actions || ACTIONS,
+    data: { id: "proj-1", title: "Beach", revision: 2, pin_label: "Not pinned" }
+  };
+  const windowLike = makeWindow(config, parts.root, listeners);
+  attachMockHost(windowLike, {
+    hostContext: options.hostContext || {
+      displayMode: "inline",
+      availableDisplayModes: ["inline", "fullscreen"]
+    },
+    onToolCall(params) {
+      calls.push(params);
+      if (options.onToolCall) return options.onToolCall(params, calls);
+      return {
+        ok: true,
+        pressed: true,
+        data: { title: "Beach", pin_label: "Pinned", pressed: true }
+      };
+    },
+    onRequestDisplayMode(params) {
+      modes.push(params);
+      if (options.onRequestDisplayMode) return options.onRequestDisplayMode(params);
+      return { mode: params && params.mode };
+    }
+  });
+  const ctx = load(windowLike);
+  await flush();
+  return { ctx, parts, listeners, calls, modes };
+}
+
+function pinState(button) {
+  return {
+    pressed: button.getAttribute("data-mcp-pressed"),
+    aria: button.getAttribute("aria-pressed"),
+    disabled: button.disabled
+  };
+}
+
+test("a call button sends the registered tool and sets pressed from the result", async () => {
+  const widget = await startWidget();
+  const click = fire(widget.listeners, "click", widget.parts.pin);
+  assert.equal(click.prevented, true);
+  assert.equal(widget.parts.pin.disabled, true);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].name, "projects.pin");
+  assert.equal(widget.calls[0].arguments.id, "proj-1");
+  assert.equal(widget.calls[0].arguments.revision, undefined);
+  assert.deepEqual(pinState(widget.parts.pin), { pressed: "true", aria: "true", disabled: false });
+  assert.equal(widget.parts.label.textContent, "Pinned");
+  assert.equal(widget.parts.title.textContent, "Beach");
+});
+
+test("pressed is the server boolean, including false and a data object that wins", async () => {
+  const stay = await startWidget({
+    onToolCall() {
+      return { ok: true, pressed: false, data: { title: "Beach", pin_label: "Not pinned" } };
+    }
+  });
+  fire(stay.listeners, "click", stay.parts.pin);
+  await flush();
+  assert.equal(stay.parts.pin.getAttribute("data-mcp-pressed"), "false");
+  assert.equal(stay.parts.pin.getAttribute("aria-pressed"), "false");
+
+  const outer = await startWidget({
+    onToolCall() {
+      return { ok: true, pressed: true, data: { title: "Beach", pin_label: "Pinned" } };
+    }
+  });
+  fire(outer.listeners, "click", outer.parts.pin);
+  await flush();
+  assert.equal(outer.parts.pin.getAttribute("aria-pressed"), "true");
+
+  const inner = await startWidget({
+    onToolCall() {
+      return { pressed: false, data: { pressed: true, title: "Beach", pin_label: "<img src=x onerror=alert(1)>" } };
+    }
+  });
+  fire(inner.listeners, "click", inner.parts.pin);
+  await flush();
+  assert.equal(inner.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(inner.parts.label.textContent, "<img src=x onerror=alert(1)>");
+  assert.equal(inner.parts.label.children.length, 0);
+});
+
+test("a pressed-only result updates the button and leaves the card text", async () => {
+  const widget = await startWidget({
+    onToolCall() { return { pressed: true }; }
+  });
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.parts.label.textContent, "Not pinned");
+});
+
+test("an error restores the previous pressed state", async () => {
+  const widget = await startWidget({
+    onToolCall() {
+      return { isError: true, content: [{ type: "text", text: "nope" }] };
+    }
+  });
+  widget.parts.pin.setAttribute("data-mcp-pressed", "true");
+  widget.parts.pin.setAttribute("aria-pressed", "true");
+  fire(widget.listeners, "click", widget.parts.pin);
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(widget.parts.pin.disabled, true);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.deepEqual(pinState(widget.parts.pin), { pressed: "true", aria: "true", disabled: false });
+  assert.equal(widget.parts.title.textContent, "Beach");
+});
+
+test("the button stays disabled until the call finishes and a second click does not send", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const widget = await startWidget({
+    onToolCall() {
+      return gate.then(() => ({ ok: true, data: { title: "Beach", pin_label: "Pinned", pressed: true } }));
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.pin);
+  assert.equal(widget.parts.pin.disabled, true);
+  try {
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    const second = fire(widget.listeners, "click", widget.parts.pin);
+    assert.equal(second.prevented, true);
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    release();
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    assert.equal(widget.parts.pin.disabled, false);
+    assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  } finally {
+    release();
+  }
+});
+
+test("malformed data-mcp-args does not call the tool", async () => {
+  const widget = await startWidget();
+  for (const raw of ["{", "[]", "null", "\"nope\"", "1"]) {
+    widget.parts.pin.setAttribute("data-mcp-args", raw);
+    widget.parts.pin.disabled = false;
+    fire(widget.listeners, "click", widget.parts.pin);
+  }
+  widget.parts.pin.setAttribute("data-mcp-args", "{\"__proto__\":{\"admin\":true},\"id\":\"proj-1\"}");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.parts.pin.disabled, false);
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+});
+
+test("an unregistered tool is rejected and no call is sent", async () => {
+  const widget = await startWidget();
+  widget.parts.pin.setAttribute("data-mcp-call", "projects.destroy");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.parts.pin.disabled, false);
+  await assert.rejects(() => widget.ctx.mcpUI.callTool("projects.destroy", { id: "proj-1" }), (error) => {
+    assert.equal(error.message, "Unknown action: projects.destroy");
+    return true;
+  });
+  await assert.rejects(() => widget.ctx.mcpUI.execute("projects.pin", {}), (error) => {
+    assert.equal(error.message, "Unknown action alias: projects.pin");
+    return true;
+  });
+  assert.equal(widget.calls.length, 0);
+  const byAlias = await widget.ctx.mcpUI.callTool("pin", { id: "proj-1" });
+  assert.equal(byAlias.data.pressed, true);
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].name, "projects.pin");
+});
+
+test("when a string is both an alias and a tool name, the alias wins", async () => {
+  const widget = await startWidget({
+    actions: { pin: "projects.pin", other: "pin" }
+  });
+  await widget.ctx.mcpUI.callTool("pin", {});
+  await widget.ctx.mcpUI.callTool("projects.pin", {});
+  assert.deepEqual(widget.calls.map((params) => params.name), ["projects.pin", "projects.pin"]);
+});
+
+test("opening a form requests fullscreen and submit sends the fields", async () => {
+  const widget = await startWidget();
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  assert.deepEqual(widget.modes.map((params) => params.mode), ["fullscreen"]);
+  assert.equal(widget.ctx.mcpUI.displayMode(), "fullscreen");
+  assert.equal(widget.parts.form.hidden, false);
+  assert.equal(widget.parts.form.getAttribute("hidden"), null);
+  widget.parts.note.value = "A line";
+  const submit = fire(widget.listeners, "submit", widget.parts.form);
+  assert.equal(submit.prevented, true);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].name, "projects.note");
+  assert.equal(widget.calls[0].arguments.note, "A line");
+  assert.equal(widget.calls[0].arguments.meta.label, "Hello");
+  assert.equal(widget.parts.submit.disabled, false);
+});
+
+test("a host without fullscreen still opens the form and submit calls the tool", async () => {
+  const widget = await startWidget({
+    hostContext: { displayMode: "inline", availableDisplayModes: ["inline"] }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  assert.equal(widget.modes.length, 0);
+  assert.equal(widget.ctx.mcpUI.displayMode(), "inline");
+  assert.equal(widget.parts.form.hidden, false);
+  widget.parts.note.value = "Inline note";
+  fire(widget.listeners, "submit", widget.parts.form);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].name, "projects.note");
+  assert.equal(widget.calls[0].arguments.note, "Inline note");
+});
+
+test("clicking submit sends the fields when the frame blocks form submission", async () => {
+  const widget = await startWidget();
+  const label = el("span", { text: "Send note" });
+  widget.parts.submit.appendChild(label);
+  widget.parts.note.value = "From the click";
+  const click = fire(widget.listeners, "click", label);
+  assert.equal(click.prevented, true);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].name, "projects.note");
+  assert.equal(widget.calls[0].arguments.note, "From the click");
+  assert.equal(widget.parts.submit.disabled, false);
+});
+
+test("Enter in a form field sends the fields", async () => {
+  const widget = await startWidget();
+  widget.parts.note.value = "From the key";
+  const key = fire(widget.listeners, "keydown", widget.parts.note, { key: "Enter" });
+  assert.equal(key.prevented, true);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].arguments.note, "From the key");
+});
+
+test("a second submit click while the call is in flight does not send twice", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const widget = await startWidget({
+    onToolCall() {
+      return gate.then(() => ({ ok: true, data: { title: "Beach", note: "A line" } }));
+    }
+  });
+  widget.parts.note.value = "A line";
+  fire(widget.listeners, "click", widget.parts.submit);
+  assert.equal(widget.parts.submit.disabled, true);
+  try {
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    fire(widget.listeners, "click", widget.parts.submit);
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    release();
+    await flush();
+    assert.equal(widget.calls.length, 1);
+  } finally {
+    release();
+  }
+});
+
+test("a second form submit while the call is in flight does not send twice", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const widget = await startWidget({
+    onToolCall() {
+      return gate.then(() => ({ ok: true, data: { title: "Beach", note: "A line" } }));
+    }
+  });
+  widget.parts.note.value = "A line";
+  fire(widget.listeners, "submit", widget.parts.form);
+  assert.equal(widget.parts.submit.disabled, true);
+  try {
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    fire(widget.listeners, "submit", widget.parts.form);
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    release();
+    await flush();
+    assert.equal(widget.calls.length, 1);
+    assert.equal(widget.parts.submit.disabled, false);
+  } finally {
+    release();
+  }
+});

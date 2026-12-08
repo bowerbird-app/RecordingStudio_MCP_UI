@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-08
+
+### Added
+- `data-mcp-call` on a control calls a tool registered on that widget. The value is an alias (`pin`) or the tool name (`projects.pin`). `mcpUI.callTool` sends it with `app.callServerTool`. A name that is not in the widget `actions` map is rejected and no `tools/call` is sent.
+- `data-mcp-args` is a JSON object of arguments. Omit it to send `{}`. Invalid JSON, arrays, and other non-objects do not call. A top-level `__proto__`, `constructor`, or `prototype` key does not call.
+- `data-mcp-pressed` and `aria-pressed` show toggle state. Boot writes both from the boolean `pressed` on the tool result, after the call returns. On error, or when `pressed` is missing or not a boolean, boot restores the previous attributes. The control is disabled while the call is in flight.
+- `data-mcp-form` on a button requests `fullscreen`, then shows the `form` with the same `data-mcp-form` value. If the host does not list `fullscreen`, the form still opens inline. A click on the submit control, Enter in a field, or the form `submit` event sends `[data-mcp-field]` values through `mcpUI.callTool`. The click still sends when the frame sandbox blocks native form submission. Submit controls are disabled while that call is in flight.
+- `mcpUI.callTool(name, payload)`. Alias lookup wins when the same string is both an alias and another action's tool name. `mcpUI.execute` still accepts aliases only.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Existing widgets are unchanged until they add the attributes above. Put every tool the widget may call in `actions`. A tool that exists only inside the access grant, and is not in that map, cannot be invoked from `data-mcp-call` or `data-mcp-form`. `aria-pressed`, `data-mcp-call`, `data-mcp-form`, and `data-mcp-pressed` are seeded runtime attributes, so host CSS for them survives the trim.
+- Read `pressed` from the tool result. Use `structuredContent` when it is an object, otherwise the result. If that object has an own `data` object and `data.pressed` is a boolean, use it. Otherwise use an own boolean `pressed` on the outer object. Strings are not accepted. Tool-result text still goes through `textContent` or `data-mcp-html-field`.
+- A call result whose record has fields other than `pressed`, `ok`, and `contextUpdate` replaces widget data, same unwrap as `mcpUI.execute`. A result that is only `{ "pressed": true }` updates the button and leaves the record in place. `callTool` does not fill blank `id` or `revision`. Put those in `data-mcp-args` or in a `[data-mcp-field]`.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added
@@ -255,7 +269,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...v0.9.0
 [0.8.6]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.5...v0.8.6
