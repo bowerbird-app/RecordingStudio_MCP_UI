@@ -74,6 +74,10 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_equal "projects.stamp", config.dig("actions", "stamp")
     assert_equal "projects.choices", config.dig("actions", "choices")
     assert_equal "projects.choose", config.dig("actions", "choose")
+    assert_equal "projects.groups", config.dig("actions", "groups")
+    assert_equal "projects.star", config.dig("actions", "star")
+    assert_equal "projects.unstar", config.dig("actions", "unstar")
+    assert_equal "projects.group", config.dig("actions", "group")
     assert_includes response.body, 'data-mcp-call="projects.stamp"'
     assert_includes response.body, 'data-mcp-load="projects.choices"'
     assert_includes response.body, 'data-mcp-call="projects.choose"'
@@ -89,6 +93,20 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Choose"
     assert_includes response.body, "Choices"
     assert_includes response.body, "Not stamped yet"
+    assert_includes response.body, "Any starred"
+    assert_includes response.body, 'data-mcp-pressed-any="groups"'
+    assert_includes response.body, 'data-mcp-pressed-show="off"'
+    assert_includes response.body, 'data-mcp-pressed-show="on"'
+    assert_includes response.body, 'data-mcp-pressed-class="is-starred"'
+    assert_includes response.body, 'data-mcp-call="projects.star"'
+    assert_includes response.body, 'data-mcp-call-pressed="projects.unstar"'
+    assert_includes response.body, 'data-mcp-args-pressed='
+    assert_includes response.body, 'data-mcp-load="projects.groups"'
+    assert_includes response.body, 'data-mcp-region="groups"'
+    assert_includes response.body, 'data-mcp-form="projects.group"'
+    assert_includes response.body, 'data-mcp-refresh="groups"'
+    assert_includes response.body, "Add group"
+    assert_includes response.body, 'value="$record.id"'
     assert_equal "That field is missing.", config.dig("i18n", "calls", "missing_field")
     refute_includes response.body, %(href="https://example.com/demos/#{@project.id}")
     refute_includes response.body, "connect-src 'self'"

@@ -15,7 +15,11 @@ Rails.application.config.to_prepare do
       note: "projects.note",
       stamp: "projects.stamp",
       choices: "projects.choices",
-      choose: "projects.choose"
+      choose: "projects.choose",
+      groups: "projects.groups",
+      star: "projects.star",
+      unstar: "projects.unstar",
+      group: "projects.group"
     }
   )
 

@@ -117,6 +117,12 @@ These attributes are generic. They do not name a product tool, record type, or f
 | `data-mcp-result` | `local` | The result does not replace the open record. Pressed state updates on the triggering control only. |
 | `data-mcp-result` | Region token | The result does not replace the open record. Boot paints the element whose `data-mcp-region` equals that token. The token starts with a letter and then uses letters, digits, `_`, or `-`. `local` is reserved. |
 | `data-mcp-pressed-path` | Dotted field path | A real boolean at that path sets `data-mcp-pressed` and `aria-pressed`. Strings and numbers do not. When this attribute is set, `pressed` is not read. On a row, the same path sets the initial pressed state from the item. |
+| `data-mcp-pressed-show` | `on` or `off` | Child of the control, or one non-call wrapper. `on` shows when `data-mcp-pressed` or `aria-pressed` is `true`. `off` shows otherwise. Packaged CSS only. |
+| `data-mcp-pressed-class` | Class tokens | Added while pressed, removed otherwise. A token starts with a letter or `_`, then letters, digits, `_`, or `-`. Other tokens are ignored. |
+| `data-mcp-call-pressed` | Alias or registered tool name | Used instead of `data-mcp-call` when the control is already pressed. Still has to be in `actions`. An error restores the previous pressed attributes. |
+| `data-mcp-args-pressed` | JSON object | Used instead of `data-mcp-args` when the control is pressed and this attribute is present. Same JSON and `$record` / `$item` rules. |
+| `data-mcp-refresh` | Region tokens separated by spaces | After a successful button or form call, re-run each `data-mcp-load` whose element or region matches a token. An invalid token does not call. An error does not refresh. The load does not replace the open record. |
+| `data-mcp-pressed-any` | Region token | Sets this control's pressed attributes when any pressed control in that region is pressed. Recomputed after loads, toggles, rollbacks, and refreshes. |
 | `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. |
 | `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. |
 
@@ -126,7 +132,7 @@ These attributes are generic. They do not name a product tool, record type, or f
 
 `mcpUI.callTool(name, payload, { applyRecord: false })` is the same opt-out for a programmatic call. Omitting the third argument keeps the 0.11.0 replace behavior. The actions-map gate is unchanged.
 
-`data-mcp-form` on a button requests `fullscreen`, then reveals the matching form. If the host does not list `fullscreen`, the form opens inline. A click on the submit control, Enter in a field, or the form `submit` event reads `[data-mcp-field]` with the editor field collector and calls that tool. The click still sends when the frame sandbox blocks native form submission. Tool-result text stays on `textContent` or `data-mcp-html-field`. `pressed` is not copied into HTML as a string.
+`data-mcp-form` on a button requests `fullscreen`, then reveals the matching form. If the host does not list `fullscreen`, the form opens inline. A click on the submit control, Enter in a field, or the form `submit` event reads `[data-mcp-field]` with the editor field collector and calls that tool. A field value that is exactly `$record.<path>` or `$item.<path>` is replaced the same way as `data-mcp-args`. Any other string stays. A missing path does not submit. `data-mcp-result` on the form matches a button: omit it to replace the open record, `local` to keep it, or a region token to paint that region and keep the record. The click still sends when the frame sandbox blocks native form submission. Tool-result text stays on `textContent` or `data-mcp-html-field`. `pressed` is not copied into HTML as a string.
 
 A tool result that opens or updates a widget uses this shape in `structuredContent`:
 

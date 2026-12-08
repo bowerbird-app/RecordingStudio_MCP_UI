@@ -9,6 +9,68 @@
   <% card.body do %>
     <div class="mcp-ui-card">
       <h3 data-mcp-text="title"><%= ERB::Util.html_escape(title.to_s) %></h3>
+      <div class="mcp-ui-actions">
+        <%= render FlatPack::Button::Component.new(
+          text: "Any starred",
+          style: :secondary,
+          size: :md,
+          type: "button",
+          aria: { pressed: "false" },
+          data: {
+            mcp_pressed: "false",
+            mcp_pressed_any: "groups",
+            mcp_pressed_class: "is-starred"
+          }
+        ) do |button| %>
+          <% button.with_trailing do %>
+            <%= pressed_slots %>
+          <% end %>
+        <% end %>
+      </div>
+      <ul class="mcp-ui-choices" data-mcp-load="projects.groups" data-mcp-region="groups" data-mcp-args="<%= ERB::Util.html_escape(groups_args) %>">
+        <template data-mcp-list-field="items">
+          <li class="mcp-ui-choice">
+            <span data-mcp-text="name"></span>
+            <%= render FlatPack::Button::Component.new(
+              text: "Star",
+              style: :secondary,
+              size: :sm,
+              type: "button",
+              aria: { pressed: "false" },
+              data: {
+                mcp_call: "projects.star",
+                mcp_call_pressed: "projects.unstar",
+                mcp_args: group_args,
+                mcp_args_pressed: group_args,
+                mcp_pressed: "false",
+                mcp_pressed_path: "starred",
+                mcp_pressed_class: "is-starred",
+                mcp_result: "local"
+              }
+            ) do |button| %>
+              <% button.with_trailing do %>
+                <%= pressed_slots %>
+              <% end %>
+            <% end %>
+          </li>
+        </template>
+      </ul>
+      <form data-mcp-form="projects.group" class="mcp-ui-form" data-mcp-result="local" data-mcp-refresh="groups">
+        <%= render FlatPack::TextInput::Component.new(
+          name: "name",
+          id: "group_name",
+          label: "Group name",
+          placeholder: "North room",
+          data: { mcp_field: true }
+        ) %>
+        <input type="hidden" name="parent_id" data-mcp-field value="$record.id">
+        <%= render FlatPack::Button::Component.new(
+          text: "Add group",
+          style: :primary,
+          size: :md,
+          type: "submit"
+        ) %>
+      </form>
       <p data-mcp-text="description"><%= ERB::Util.html_escape(description.to_s) %></p>
       <p data-mcp-text="status"><%= ERB::Util.html_escape(status.to_s) %></p>
       <p data-mcp-text="pin_label"><%= ERB::Util.html_escape(pin_label) %></p>

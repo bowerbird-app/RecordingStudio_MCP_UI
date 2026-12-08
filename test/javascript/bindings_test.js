@@ -93,6 +93,7 @@ function createNode(nodeType, tagName) {
       copy._text = node._text;
       copy.src = node.src;
       copy.href = node.href;
+      copy.classNames = Object.assign({}, node.classNames || {});
       if (node.content) copy.content = node.content.cloneNode(true);
       if (deep) {
         node.children.forEach((child) => copy.appendChild(child.cloneNode(true)));
@@ -124,6 +125,7 @@ function createNode(nodeType, tagName) {
       child.parentNode = null;
       return child;
     },
+    classNames: {},
     getBoundingClientRect() {
       return { height: 100, width: 400 };
     },
@@ -135,6 +137,11 @@ function createNode(nodeType, tagName) {
       const index = node.parentNode.children.indexOf(node);
       return index === -1 ? null : node.parentNode.children[index + 1] || null;
     }
+  };
+  node.classList = {
+    add(name) { node.classNames[name] = true; },
+    remove(name) { delete node.classNames[name]; },
+    contains(name) { return !!node.classNames[name]; }
   };
   if (tagName === "TEMPLATE") node.content = createFragment();
   return node;
@@ -1790,4 +1797,196 @@ test("a loaded template renders choice rows and a local toggle keeps the open re
   await flush();
   assert.equal(calls.length, 3);
   assert.equal(ctx.mcpUI.data().id, "proj-1");
+});
+
+function controlPressed(node) {
+  return !!(node && node.getAttribute && (
+    node.getAttribute("data-mcp-pressed") === "true" || node.getAttribute("aria-pressed") === "true"
+  ));
+}
+
+function slotShown(slot) {
+  const which = slot.getAttribute("data-mcp-pressed-show");
+  const parent = slot.parentNode;
+  const grand = parent && parent.parentNode;
+  let host = null;
+  if (controlPressed(parent)) host = parent;
+  else if (parent && parent.getAttribute("data-mcp-call") == null && controlPressed(grand)) host = grand;
+  if (which === "on") return !!host;
+  if (which === "off") return !host;
+  return true;
+}
+
+function showSlot(owner, which) {
+  return owner.querySelectorAll("[data-mcp-pressed-show]").filter((node) => {
+    return node.getAttribute("data-mcp-pressed-show") === which;
+  })[0];
+}
+
+test("row stars and a pressed-any parent follow load, toggle, rollback, and refresh", async () => {
+  const status = createElement("p");
+  status.setAttribute("data-mcp-status", "");
+  const parent = createElement("button");
+  parent.setAttribute("type", "button");
+  parent.setAttribute("data-mcp-pressed-any", "groups");
+  parent.setAttribute("data-mcp-pressed-class", "is-on");
+  parent.setAttribute("data-mcp-pressed", "false");
+  parent.setAttribute("aria-pressed", "false");
+  const parentWrap = createElement("span");
+  ["off", "on"].forEach((which) => {
+    const slot = createElement("span");
+    slot.setAttribute("data-mcp-pressed-show", which);
+    parentWrap.appendChild(slot);
+  });
+  parent.appendChild(parentWrap);
+
+  const region = createElement("ul");
+  region.setAttribute("data-mcp-load", "projects.groups");
+  region.setAttribute("data-mcp-region", "groups");
+  region.setAttribute("data-mcp-args", JSON.stringify({ parent_id: "$record.id" }));
+  const template = createElement("template");
+  template.setAttribute("data-mcp-list-field", "items");
+  const row = createElement("li");
+  row.appendChild(textNode("name", ""));
+  const button = createElement("button");
+  button.setAttribute("type", "button");
+  button.setAttribute("data-mcp-call", "projects.star");
+  button.setAttribute("data-mcp-call-pressed", "projects.unstar");
+  button.setAttribute("data-mcp-args", JSON.stringify({ parent_id: "$record.id", group_id: "$item.id" }));
+  button.setAttribute("data-mcp-args-pressed", JSON.stringify({ parent_id: "$record.id", group_id: "$item.id" }));
+  button.setAttribute("data-mcp-result", "local");
+  button.setAttribute("data-mcp-pressed-path", "starred");
+  button.setAttribute("data-mcp-pressed-class", "is-on");
+  button.setAttribute("data-mcp-pressed", "false");
+  button.setAttribute("aria-pressed", "false");
+  const rowWrap = createElement("span");
+  ["off", "on"].forEach((which) => {
+    const slot = createElement("span");
+    slot.setAttribute("data-mcp-pressed-show", which);
+    rowWrap.appendChild(slot);
+  });
+  button.appendChild(rowWrap);
+  row.appendChild(button);
+  template.content.appendChild(row);
+  region.appendChild(template);
+
+  const refresher = createElement("button");
+  refresher.setAttribute("type", "button");
+  refresher.setAttribute("data-mcp-call", "projects.group");
+  refresher.setAttribute("data-mcp-result", "local");
+  refresher.setAttribute("data-mcp-refresh", "groups");
+  refresher.setAttribute("data-mcp-args", "{}");
+
+  const items = [
+    { id: "north", name: "North", starred: false },
+    { id: "south", name: "South", starred: true }
+  ];
+  let failUnstar = false;
+  const calls = [];
+  const listeners = {};
+  const title = textNode("title", "Beach");
+  const windowLike = bindingWindow(
+    {
+      widgetId: "projects.preview",
+      actions: {
+        groups: "projects.groups",
+        star: "projects.star",
+        unstar: "projects.unstar",
+        group: "projects.group"
+      },
+      data: { id: "proj-1", title: "Beach" }
+    },
+    [title, status, parent, region, refresher],
+    { listeners }
+  );
+  attachMockHost(windowLike, {
+    onToolCall(params) {
+      calls.push(params);
+      if (params.name === "projects.groups") {
+        return {
+          ok: true,
+          data: {
+            title: "Gone",
+            items: items.map((item) => ({ id: item.id, name: item.name, starred: item.starred === true }))
+          }
+        };
+      }
+      if (params.name === "projects.group") return { ok: true, data: { title: "Gone" } };
+      const group = items.filter((item) => item.id === params.arguments.group_id)[0];
+      if (params.name === "projects.unstar" && failUnstar) {
+        return { isError: true, content: [{ type: "text", text: "nope" }] };
+      }
+      if (group) group.starred = params.name === "projects.star";
+      return { ok: true, data: { title: "Gone", starred: !!(group && group.starred) } };
+    }
+  });
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+  await flush();
+
+  let rows = listItems(region);
+  assert.equal(rows.length, 2);
+  const north = () => listItems(region)[0].querySelectorAll("[data-mcp-call]")[0];
+  const south = () => listItems(region)[1].querySelectorAll("[data-mcp-call]")[0];
+  assert.equal(north().getAttribute("data-mcp-pressed"), "false");
+  assert.equal(north().classList.contains("is-on"), false);
+  assert.equal(slotShown(showSlot(north(), "off")), true);
+  assert.equal(slotShown(showSlot(north(), "on")), false);
+  assert.equal(south().getAttribute("aria-pressed"), "true");
+  assert.equal(south().classList.contains("is-on"), true);
+  assert.equal(slotShown(showSlot(south(), "on")), true);
+  assert.equal(parent.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(parent.classList.contains("is-on"), true);
+  assert.equal(slotShown(showSlot(parent, "on")), true);
+  assert.equal(title.textContent, "Beach");
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+
+  failUnstar = true;
+  dispatchClick(listeners, south());
+  await flush();
+  await flush();
+  assert.equal(calls[calls.length - 1].name, "projects.unstar");
+  assert.equal(south().getAttribute("data-mcp-pressed"), "true");
+  assert.equal(parent.getAttribute("aria-pressed"), "true");
+  assert.equal(status.textContent, "nope");
+
+  failUnstar = false;
+  dispatchClick(listeners, south());
+  await flush();
+  await flush();
+  assert.equal(south().getAttribute("data-mcp-pressed"), "false");
+  assert.equal(south().classList.contains("is-on"), false);
+  assert.equal(slotShown(showSlot(south(), "off")), true);
+  assert.equal(parent.getAttribute("data-mcp-pressed"), "false");
+  assert.equal(parent.classList.contains("is-on"), false);
+
+  dispatchClick(listeners, north());
+  await flush();
+  await flush();
+  assert.equal(calls[calls.length - 1].name, "projects.star");
+  assert.equal(calls[calls.length - 1].arguments.group_id, "north");
+  assert.equal(calls[calls.length - 1].arguments.parent_id, "proj-1");
+  assert.equal(north().getAttribute("data-mcp-pressed"), "true");
+  assert.equal(north().classList.contains("is-on"), true);
+  assert.equal(parent.getAttribute("aria-pressed"), "true");
+
+  dispatchClick(listeners, north());
+  await flush();
+  await flush();
+  assert.equal(calls[calls.length - 1].name, "projects.unstar");
+  assert.equal(north().getAttribute("data-mcp-pressed"), "false");
+  assert.equal(parent.getAttribute("data-mcp-pressed"), "false");
+
+  items[1].starred = true;
+  const loadsBefore = calls.filter((call) => call.name === "projects.groups").length;
+  dispatchClick(listeners, refresher);
+  await flush();
+  await flush();
+  rows = listItems(region);
+  assert.equal(calls.filter((call) => call.name === "projects.groups").length, loadsBefore + 1);
+  assert.equal(rows[1].querySelectorAll("[data-mcp-call]")[0].getAttribute("aria-pressed"), "true");
+  assert.equal(parent.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(slotShown(showSlot(parent, "on")), true);
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+  assert.equal(title.textContent, "Beach");
 });

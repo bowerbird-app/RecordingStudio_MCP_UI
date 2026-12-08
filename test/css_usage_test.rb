@@ -107,6 +107,12 @@ class CssUsageTest < Minitest::Test
       [data-mcp-form] { display: block; }
       [data-mcp-pressed] { box-shadow: none; }
       [aria-pressed] { cursor: pointer; }
+      [data-mcp-pressed-show] { display: none; }
+      [data-mcp-pressed-class] { cursor: pointer; }
+      [data-mcp-pressed-any] { cursor: pointer; }
+      [data-mcp-call-pressed] { cursor: pointer; }
+      [data-mcp-args-pressed] { cursor: pointer; }
+      [data-mcp-refresh] { cursor: pointer; }
       .mcp-display-mode-inline { min-height: 1px; }
       .mcp-display-mode-fullscreen { min-height: 2px; }
       .is-saving { opacity: 0.5; }
@@ -136,6 +142,12 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[data-mcp-form]"
     assert_includes filtered, "[data-mcp-pressed]"
     assert_includes filtered, "[aria-pressed]"
+    assert_includes filtered, "[data-mcp-pressed-show]"
+    assert_includes filtered, "[data-mcp-pressed-class]"
+    assert_includes filtered, "[data-mcp-pressed-any]"
+    assert_includes filtered, "[data-mcp-call-pressed]"
+    assert_includes filtered, "[data-mcp-args-pressed]"
+    assert_includes filtered, "[data-mcp-refresh]"
     assert_includes filtered, ".mcp-display-mode-inline"
     assert_includes filtered, ".mcp-display-mode-fullscreen"
     assert_includes filtered, ".is-saving"
@@ -146,6 +158,19 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "strong {"
     assert_includes filtered, "ol, ul"
     refute_includes filtered, ".never-runtime"
+  end
+
+  def test_indexes_pressed_class_tokens_from_the_attribute
+    html = %(<button class="fp-button" data-mcp-pressed-class="is-on 1bad a:b">x</button>)
+    css = ".is-on{color:red}.1bad{color:blue}.gone{color:black}"
+
+    filtered = RecordingStudio::McpUi::CssUsage.new(html).filter(css)
+
+    assert_includes filtered, ".is-on"
+    refute_includes filtered, ".gone"
+    assert_match(/\A[A-Za-z_][A-Za-z0-9_-]*\z/, "is-on")
+    refute_match(RecordingStudio::McpUi::CssUsageRecords::PRESSED_CLASS_TOKEN, "1bad")
+    refute_match(RecordingStudio::McpUi::CssUsageRecords::PRESSED_CLASS_TOKEN, "a:b")
   end
 
   def test_keeps_safelist_selectors
