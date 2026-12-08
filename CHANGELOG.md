@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-08
+
+### Fixed
+- List binding finds a region's records template, empty copy, and create form by region name anywhere in the widget document, not only inside the `data-mcp-load` / `data-mcp-region` node. Parts inside that node still win. The match is the existing `data-mcp-region` token on the part, or on an ancestor. Boot re-queries at paint time, so a menu moved after the first render still updates on the next load, refresh, or named result. Two different region names never cross-bind.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Existing in-node list markup is unchanged.
+- If the host moves a menu out of the load node, mark the menu or its template, empty copy, and form with the same `data-mcp-region` name as the load node.
+
 ## [0.13.2] - 2026-12-08
 
 ### Fixed
@@ -323,7 +332,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.3...HEAD
+[0.13.3]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.12.0...v0.13.0
