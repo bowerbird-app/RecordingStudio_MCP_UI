@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.11.0"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.12.0"
 ```
 
 ```bash
@@ -98,7 +98,7 @@ Packaged documents define `window.mcpUI`:
 - `mcpUI.markDirty()` / `mcpUI.isDirty()`
 - `mcpUI.onData(listener)` — listener receives `(data, { dirty, dataChanged })`. `dataChanged` is true for `applyData`, `reset`, start, and accepted tool results. `markDirty` only flips `dirty`.
 - `mcpUI.execute(alias, payload)` — looks up the real tool name and calls `app.callServerTool`; rejects unknown aliases without sending; rejects with `No action transport` when no host is connected. Aliases only. A registered tool name is not an alias.
-- `mcpUI.callTool(name, payload)` — calls a registered alias or tool name with `app.callServerTool`. Rejects with `Unknown action: <name>` when `name` is not in the widget `actions` map, and with `Invalid arguments` when `payload` is not an object or has a top-level `__proto__`, `constructor`, or `prototype` key. Does not fill blank `id` or `revision`. If the same string is both an alias and another action's tool name, the alias wins. A result record with fields other than `pressed`, `ok`, and `contextUpdate` is applied as widget data. A result that is only `{ pressed: true }` does not replace the record.
+- `mcpUI.callTool(name, payload, options)` — calls a registered alias or tool name with `app.callServerTool`. Rejects with `Unknown action: <name>` when `name` is not in the widget `actions` map, and with `Invalid arguments` when `payload` is not an object or has a top-level `__proto__`, `constructor`, or `prototype` key. Does not fill blank `id` or `revision`. If the same string is both an alias and another action's tool name, the alias wins. A result record with fields other than `pressed`, `ok`, and `contextUpdate` is applied as widget data. A result that is only `{ pressed: true }` does not replace the record. Pass `{ applyRecord: false }` to skip that replace. The HTML attributes below set this for you. Omitting `options` keeps the 0.11.0 replace behavior. `contextUpdate` is still published.
 - `mcpUI.openLink(url)` calls `app.openLink({ url })`, the MCP Apps `ui/open-link` request. Pass an absolute `http:` or `https:` URL. The call sends the parsed URL. `javascript:`, `data:`, relative URLs, other schemes, and strings with surrounding whitespace or control characters reject with `URL must be an absolute http or https URL` before the request. When no host is connected, the call rejects with `No link transport`. When the host returns `isError`, the call rejects with `Host could not open the link`. The host may ask the user to confirm.
 - `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline` or `fullscreen`. The call always resolves with `{ mode }`. When the host does not list the mode in `availableDisplayModes`, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
 - `mcpUI.displayMode()` is the last applied host mode. `mcpUI.onDisplayMode(listener)` runs when that mode changes.
@@ -165,6 +165,47 @@ Tool-result strings stay on the existing binders. Text uses `textContent`. Rich 
 If the returned record has any field other than `pressed`, `ok`, and `contextUpdate`, boot applies that record the same way `mcpUI.execute` does. Return the record you want painted. A result that is only `{ "pressed": true }` updates the button and leaves the open record in place.
 
 A click on `[data-mcp-link]` still opens the link and does not call a tool. A click on `[data-mcp-call]` does not request fullscreen.
+
+### Attribute contract
+
+| Attribute | Value | Behavior |
+| --- | --- | --- |
+| `data-mcp-call` | Alias or registered tool name | A click calls that tool through `mcpUI.callTool`. A name that is not in the widget `actions` map does not call. |
+| `data-mcp-args` | JSON object | Tool arguments. Omit it to send `{}`. A whole string value that is exactly `$record.<path>` or `$item.<path>` is replaced when the call is sent. Every other string stays as written. |
+| `data-mcp-result` | Omitted | Same as 0.11.0. A result with fields other than `pressed`, `ok`, and `contextUpdate` replaces the open record. |
+| `data-mcp-result` | `local` | The result does not replace the open record. Pressed state updates on the triggering control only. |
+| `data-mcp-result` | Region token | The result does not replace the open record. Boot paints the element whose `data-mcp-region` equals that token. The token is one letter, then letters, digits, `_`, or `-`. `local` is reserved. |
+| `data-mcp-pressed-path` | Dotted field path | A real boolean at that path sets `data-mcp-pressed` and `aria-pressed`. Strings and numbers do not. When this attribute is set, `pressed` is not read. On a row, the same path sets the initial pressed state from the item. |
+| `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. |
+| `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. Text and sanitized HTML binders inside it read that result. |
+
+`$record` is the current widget data from `mcpUI.data()`, including data that arrived after the HTML was rendered. `$item` is the current row from a `<template data-mcp-list-field>`. The path is one or more segments separated by dots. A segment starts with a letter or `_` and then uses letters, digits, or `_`. The whole string must be the reference. `$record.id` resolves. `id=$record.id`, `$record`, and `$record.id ` stay literal.
+
+A missing path does not call and does not send null. A value that is present and null is sent as null. Numbers, booleans, strings, objects, and arrays are sent as JSON values. They are not written into HTML.
+
+When the path is missing, or the tool call fails, `[data-mcp-status]` shows the error when that node exists. A failed call restores the previous pressed attributes. The open record stays in place for `local` and for a named region.
+
+A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle.
+
+`$item` works on every list template. `data-mcp-item-id` and expand-to-show stay on root `records` cards only.
+
+```html
+<p data-mcp-text="title"></p>
+<p data-mcp-region="stamp" data-mcp-text="stamp_label">Not stamped yet</p>
+<button type="button" data-mcp-call="catalog.stamp" data-mcp-args='{"parent_id":"$record.id"}' data-mcp-result="stamp" data-mcp-pressed-path="stamped">Stamp it</button>
+<ul data-mcp-load="catalog.choices" data-mcp-args='{"parent_id":"$record.id"}'>
+  <template data-mcp-list-field="items">
+    <li>
+      <span data-mcp-text="name"></span>
+      <div data-mcp-html-field="note"></div>
+      <button type="button" data-mcp-call="catalog.choose" data-mcp-args='{"parent_id":"$record.id","choice_id":"$item.id"}' data-mcp-result="local" data-mcp-pressed-path="selected">Choose</button>
+    </li>
+  </template>
+</ul>
+<p data-mcp-status class="mcp-ui-status" hidden></p>
+```
+
+Register `catalog.stamp`, `catalog.choices`, and `catalog.choose` on the widget. A tool that exists only in the access grant still cannot be called.
 
 ### Open a form
 
@@ -362,7 +403,7 @@ The gem ships English only under `recording_studio.mcp_ui.editor.*` in `config/l
 
 Sign in at `/users/sign_in` with `admin@admin.com` / `Password123!`.
 
-- Demo A: `/demos/:id` — project card in an MCP Apps iframe (Accessible `:view` on the current workspace). Open project reads `url` from the tool result (`https://example.com/demos/<id>`) and asks the host to open it. Pin calls `projects.pin`. Leave a note opens the `projects.note` form in fullscreen, or inline when the host does not list fullscreen. The dummy host answers `projects.pin` and `projects.note`. They are not API endpoints.
+- Demo A: `/demos/:id` — project card in an MCP Apps iframe (Accessible `:view` on the current workspace). Open project reads `url` from the tool result (`https://example.com/demos/<id>`) and asks the host to open it. Pin calls `projects.pin`. Stamp it sends `$record.id` and paints a named region. Choices loads rows when the card opens, and each Choose button toggles that row without replacing the project. Leave a note opens the `projects.note` form in fullscreen, or inline when the host does not list fullscreen. The dummy host answers those tools. They are not API endpoints.
 - Demo B: `/demos/:id/edit` — editor that POSTs to `Demo::ProjectUpdate` (Accessible `:edit` on the current workspace). Status, Save, and Cancel are FlatPack components; the form uses `p-6`. Dummy Tailwind in `compiled_css_path` styles them in the packaged document.
 - Packaged document: `/demos/:id/document?widget=projects.preview`
 

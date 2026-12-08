@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
+### Added
+- `data-mcp-args` replaces a whole string value that is exactly `$record.<path>` or `$item.<path>` when the call is sent. The value comes from the current widget data, or from the current row. Any other string stays as written. A missing path does not call and does not send null. Resolved values stay JSON values.
+- `data-mcp-result="local"` updates pressed state on the triggering control and does not replace the open record. A region token paints `[data-mcp-region]` from the result and also leaves the open record in place. Omitting the attribute keeps the 0.11.0 replace behavior.
+- `data-mcp-pressed-path` reads a boolean from that result path. Strings and numbers do not count. When the attribute is set, `pressed` is not read. The same path sets the initial pressed state of a row from the item.
+- `data-mcp-load` calls a registered tool after start, and again when widget data changes until the call is sent. The result paints that element, or a named region, and does not replace the open record. Rows still come from `<template data-mcp-list-field>`, including `data-mcp-html-field`.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Existing widgets keep the 0.11.0 call behavior until they add the attributes above. Every tool the widget calls, including a load, still has to be in `actions`. A tool that exists only in the access grant is still rejected.
+- Put `$record.id` in `data-mcp-args` when the id arrives with widget data after render. Use `$item.id` on a row button. Use `data-mcp-result="local"` on a toggle whose result must not replace the open record. Use `data-mcp-load` plus a list template for rows that are not known until a tool returns.
+- `$item` is available on every list template. `data-mcp-item-id` and expand-to-show stay on root `records` cards only. A later record update does not clear a region painted by a load or a named result.
+- New packaged i18n keys live under `calls`, not `runtime`: `missing_field`, `bad_target`, `missing_spot`, and `failed`. `[data-mcp-status]` shows them when that node exists.
+
 ## [0.11.0] - 2026-12-08
 
 ### Added
@@ -272,7 +286,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.8.6...v0.9.0

@@ -232,6 +232,7 @@
     bindSrc(scope, data);
     bindAlt(scope, data);
     bindHtml(scope, data);
+    bindPressed(scope, data);
   }
 
   function clearGenerated(template) {
@@ -272,6 +273,11 @@
     return !!(node && typeof node.closest === "function" && node.closest("[data-mcp-list-item]"));
   }
 
+  function rememberRow(clone, item) {
+    if (!clone) return;
+    clone._mcpRow = item && typeof item === "object" && !Array.isArray(item) ? item : null;
+  }
+
   function rememberItem(clone, item) {
     clone._mcpItem = item && typeof item === "object" ? item : null;
     if (clone._mcpItem && clone._mcpItem.id != null && clone.setAttribute) {
@@ -294,6 +300,7 @@
       var clone = materializeItem(template);
       if (!clone) return;
       if (clone.setAttribute) clone.setAttribute("data-mcp-list-item", "");
+      rememberRow(clone, item);
       if (remember) {
         if (clone.removeAttribute) {
           clone.removeAttribute("hidden");
@@ -412,6 +419,23 @@
 
   function paint(data) {
     bindSubtree(document, data);
+    restoreRegions();
+  }
+
+  function eachMarked(attr, visit) {
+    if (!document.querySelectorAll) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[" + attr + "]"), visit);
+  }
+
+  function restoreRegions() {
+    var seen = [];
+    function visit(node) {
+      if (!node || seen.indexOf(node) !== -1) return;
+      seen.push(node);
+      if (node._mcpRegionData) bindSubtree(node, node._mcpRegionData);
+    }
+    eachMarked("data-mcp-load", visit);
+    eachMarked("data-mcp-region", visit);
   }
 
   function urlFromLinkNode(node) {
@@ -459,9 +483,127 @@
     return parsed;
   }
 
-  function pressedFrom(payload) {
+  var ARG_REF = /^\$((record|item)(?:\.[A-Za-z_][A-Za-z0-9_]*)+)$/;
+
+  function currentRecord() {
+    if (!root.mcpUI || typeof root.mcpUI.data !== "function") return null;
+    var data = root.mcpUI.data();
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    return data;
+  }
+
+  function currentItem(node) {
+    if (!node || typeof node.closest !== "function") return null;
+    var row = node.closest("[data-mcp-list-item]");
+    if (!row) return null;
+    var item = row._mcpRow || row._mcpItem;
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    return item;
+  }
+
+  function jsonCopy(value) {
+    if (value === null) return null;
+    var kind = typeof value;
+    if (kind === "string" || kind === "boolean") return value;
+    if (kind === "number") return Number.isFinite(value) ? value : undefined;
+    try {
+      return JSON.parse(JSON.stringify(value));
+    } catch (error) {
+      return undefined;
+    }
+  }
+
+  function resolveCallArgs(node, parsed) {
+    var missing = false;
+    function walk(value) {
+      if (typeof value === "string") {
+        var match = ARG_REF.exec(value);
+        if (!match) return value;
+        var spec = match[1];
+        var dot = spec.indexOf(".");
+        var source = spec.slice(0, dot) === "record" ? currentRecord() : currentItem(node);
+        var found = source ? ownValue(source, spec.slice(dot + 1)) : undefined;
+        if (found === undefined) {
+          missing = true;
+          return null;
+        }
+        var copied = jsonCopy(found);
+        if (copied === undefined) {
+          missing = true;
+          return null;
+        }
+        return copied;
+      }
+      if (Array.isArray(value)) {
+        var items = [];
+        var i;
+        for (i = 0; i < value.length; i++) items.push(walk(value[i]));
+        return items;
+      }
+      if (value && typeof value === "object") {
+        var out = Object.create(null);
+        var keys = Object.keys(value);
+        var j;
+        for (j = 0; j < keys.length; j++) out[keys[j]] = walk(value[keys[j]]);
+        return out;
+      }
+      return value;
+    }
+    var resolved = walk(parsed);
+    return missing ? null : resolved;
+  }
+
+  function resultMode(node) {
+    if (!node || !node.getAttribute) return "replace";
+    var raw = node.getAttribute("data-mcp-result");
+    if (raw == null) return "replace";
+    var mode = String(raw).trim();
+    return mode || "replace";
+  }
+
+  function regionToken(mode) {
+    return /^[A-Za-z][A-Za-z0-9_-]*$/.test(mode);
+  }
+
+  function regionNamed(name) {
+    if (!document.querySelectorAll) return null;
+    var nodes = document.querySelectorAll("[data-mcp-region]");
+    var i;
+    for (i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute("data-mcp-region") === name) return nodes[i];
+    }
+    return null;
+  }
+
+  function recordFromPayload(payload) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
     var record = payload.data;
+    if (record && typeof record === "object" && !Array.isArray(record)) return record;
+    return payload;
+  }
+
+  function booleanAt(source, path) {
+    if (!path || typeof path !== "string") return null;
+    var value = ownValue(source, path);
+    return typeof value === "boolean" ? value : null;
+  }
+
+  function pressedPath(node) {
+    if (!node || !node.getAttribute) return "";
+    var path = node.getAttribute("data-mcp-pressed-path");
+    if (path == null) return "";
+    return String(path).trim();
+  }
+
+  function pressedFrom(payload, node) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+    var path = pressedPath(node);
+    var record = payload.data;
+    if (path) {
+      var fromData = booleanAt(record, path);
+      if (fromData === true || fromData === false) return fromData;
+      return booleanAt(payload, path);
+    }
     if (record && typeof record === "object" && !Array.isArray(record) &&
         Object.prototype.hasOwnProperty.call(record, "pressed") && typeof record.pressed === "boolean") {
       return record.pressed;
@@ -470,6 +612,86 @@
       return payload.pressed;
     }
     return null;
+  }
+
+  function bindPressed(scope, data) {
+    collect(scope, "data-mcp-pressed-path").forEach(function (node) {
+      var pressed = booleanAt(data, pressedPath(node));
+      if (pressed === true || pressed === false) applyPressed(node, pressed);
+    });
+  }
+
+  function i18nText(path, fallback) {
+    var cfg = root.mcpUI && typeof root.mcpUI.config === "function" ? root.mcpUI.config() : null;
+    var node = cfg && cfg.i18n;
+    var parts = String(path || "").split(".");
+    var i;
+    for (i = 0; i < parts.length && node; i += 1) node = node[parts[i]];
+    return typeof node === "string" ? node : fallback;
+  }
+
+  function callMessage(key, fallback) {
+    return i18nText("calls." + key, fallback);
+  }
+
+  function statusNode() {
+    if (!document.querySelectorAll) return null;
+    var nodes = document.querySelectorAll("[data-mcp-status]");
+    return nodes && nodes.length ? nodes[0] : null;
+  }
+
+  function showCallError(message) {
+    var node = statusNode();
+    if (!node) return;
+    if (node.dataset) node.dataset.kind = "error";
+    node.setAttribute("data-kind", "error");
+    node.textContent = message || "";
+    node.hidden = false;
+    if (node.removeAttribute) node.removeAttribute("hidden");
+  }
+
+  function clearCallError() {
+    var node = statusNode();
+    if (!node || node.getAttribute("data-kind") !== "error") return;
+    if (node.dataset) node.dataset.kind = "";
+    node.removeAttribute("data-kind");
+    node.textContent = "";
+    node.hidden = true;
+    if (node.setAttribute) node.setAttribute("hidden", "hidden");
+  }
+
+  function errorText(error) {
+    if (error && typeof error.message === "string" && error.message) return error.message;
+    if (error && typeof error.error === "string" && error.error) return error.error;
+    return callMessage("failed", "That didn't work.");
+  }
+
+  function bindPayload(node, payload) {
+    var data = recordFromPayload(payload);
+    if (!node || !data) return;
+    node._mcpRegionData = data;
+    bindSubtree(node, data);
+  }
+
+  function paintResult(mode, payload) {
+    if (mode === "replace" || mode === "local") return;
+    bindPayload(regionNamed(mode), payload);
+  }
+
+  function writeOwn(source, path, value) {
+    if (!source || typeof source !== "object" || Array.isArray(source) || !path) return;
+    var parts = String(path).split(".");
+    var current = source;
+    var i;
+    for (i = 0; i < parts.length - 1; i++) {
+      var key = parts[i];
+      if (!key || blockedKey(key) || !current || typeof current !== "object" ||
+          !Object.prototype.hasOwnProperty.call(current, key)) return;
+      current = current[key];
+    }
+    var leaf = parts[parts.length - 1];
+    if (!leaf || blockedKey(leaf) || !current || typeof current !== "object" || Array.isArray(current)) return;
+    current[leaf] = value;
   }
 
   function applyPressed(button, pressed) {
@@ -542,29 +764,93 @@
     });
   }
 
+  function restorePressed(button, pressed, aria) {
+    writeOptional(button, "data-mcp-pressed", pressed);
+    writeOptional(button, "aria-pressed", aria);
+  }
+
+  function targetFor(node, mode) {
+    if (mode === "local") return { ok: true, node: null };
+    if (mode === "replace") return { ok: true, node: node };
+    if (!regionToken(mode)) {
+      showCallError(callMessage("bad_target", "That result target is not valid."));
+      return { ok: false };
+    }
+    var region = regionNamed(mode);
+    if (!region) {
+      showCallError(callMessage("missing_spot", "That spot is missing."));
+      return { ok: false };
+    }
+    return { ok: true, node: region };
+  }
+
   function callButton(button) {
     if (!button || button.disabled || button.getAttribute("data-mcp-call-busy") === "true") return;
     if (!root.mcpUI || typeof root.mcpUI.callTool !== "function") return;
+    var mode = resultMode(button);
+    var target = targetFor(button, mode);
+    if (!target.ok) return;
     var args = readCallArgs(button);
     if (args == null) return;
+    var resolved = resolveCallArgs(button, args);
+    if (resolved == null) {
+      showCallError(callMessage("missing_field", "That field is missing."));
+      return;
+    }
     var priorPressed = button.getAttribute("data-mcp-pressed");
     var priorAria = button.getAttribute("aria-pressed");
     button.setAttribute("data-mcp-call-busy", "true");
     setControlDisabled(button, true);
-    root.mcpUI.callTool(button.getAttribute("data-mcp-call"), args).then(function (payload) {
-      var pressed = pressedFrom(payload);
-      if (pressed === true || pressed === false) applyPressed(button, pressed);
-      else {
-        writeOptional(button, "data-mcp-pressed", priorPressed);
-        writeOptional(button, "aria-pressed", priorAria);
-      }
-    }).catch(function () {
-      writeOptional(button, "data-mcp-pressed", priorPressed);
-      writeOptional(button, "aria-pressed", priorAria);
+    clearCallError();
+    root.mcpUI.callTool(button.getAttribute("data-mcp-call"), resolved, {
+      applyRecord: mode === "replace"
+    }).then(function (payload) {
+      var pressed = pressedFrom(payload, button);
+      if (pressed === true || pressed === false) {
+        applyPressed(button, pressed);
+        var path = pressedPath(button);
+        if (path) writeOwn(currentItem(button), path, pressed);
+      } else restorePressed(button, priorPressed, priorAria);
+      if (mode !== "replace") paintResult(mode, payload);
+    }).catch(function (error) {
+      restorePressed(button, priorPressed, priorAria);
+      showCallError(errorText(error));
     }).then(function () {
       button.removeAttribute("data-mcp-call-busy");
       setControlDisabled(button, false);
     });
+  }
+
+  function runLoad(node) {
+    if (!node || node._mcpLoaded || tagOf(node) === "TEMPLATE") return;
+    if (!root.mcpUI || typeof root.mcpUI.callTool !== "function") return;
+    var mode = resultMode(node);
+    var target = targetFor(node, mode);
+    if (!target.ok) return;
+    var args = readCallArgs(node);
+    if (args == null) return;
+    var resolved = resolveCallArgs(node, args);
+    if (resolved == null) {
+      showCallError(callMessage("missing_field", "That field is missing."));
+      node._mcpLoadMissed = true;
+      return;
+    }
+    node._mcpLoaded = true;
+    clearCallError();
+    root.mcpUI.callTool(node.getAttribute("data-mcp-load"), resolved, { applyRecord: false }).then(function (payload) {
+      var host = mode === "replace" ? node : target.node;
+      if (host) bindPayload(host, payload);
+      var pressed = pressedFrom(payload, node);
+      if (pressed === true || pressed === false) applyPressed(node, pressed);
+    }).catch(function (error) {
+      showCallError(errorText(error));
+    });
+  }
+
+  function runPendingLoads() {
+    if (!document.querySelectorAll) return;
+    var nodes = document.querySelectorAll("[data-mcp-load]");
+    Array.prototype.forEach.call(nodes, runLoad);
   }
 
   function openForm(opener) {
@@ -713,6 +999,7 @@
 
   function boot() {
     if (!root.mcpUI) return;
+    var loadsReady = false;
     if (document.addEventListener) {
       document.addEventListener("click", onWidgetClick);
       document.addEventListener("keydown", onWidgetKeyDown);
@@ -720,6 +1007,7 @@
     }
     root.mcpUI.onData(function (data) {
       paint(data);
+      if (loadsReady) runPendingLoads();
     });
     if (typeof root.mcpUI.onDisplayMode === "function") {
       root.mcpUI.onDisplayMode(function (mode) {
@@ -727,7 +1015,9 @@
       });
     }
     root.mcpUI.start().then(function () {
+      loadsReady = true;
       paint(root.mcpUI.data());
+      runPendingLoads();
       var roots = document.querySelectorAll("[data-controller~='mcp-editor']");
       Array.prototype.forEach.call(roots, function (node) {
         if (root.McpEditorController) root.McpEditorController.connect(node);

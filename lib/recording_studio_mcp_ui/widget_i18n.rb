@@ -7,7 +7,17 @@ module RecordingStudio
 
       def for_config
         {
-          "editor" => editor_messages
+          "editor" => editor_messages,
+          "calls" => call_messages
+        }
+      end
+
+      def call_messages
+        {
+          "missing_field" => translate("calls.missing_field", "That field is missing."),
+          "bad_target" => translate("calls.bad_target", "That result target is not valid."),
+          "missing_spot" => translate("calls.missing_spot", "That spot is missing."),
+          "failed" => translate("calls.failed", "That didn't work.")
         }
       end
 

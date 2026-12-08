@@ -316,7 +316,7 @@
         return structuredPayload(result);
       });
     },
-    callTool: function (token, payload) {
+    callTool: function (token, payload, options) {
       if (payload != null && (typeof payload !== "object" || Array.isArray(payload))) {
         return Promise.reject(new Error("Invalid arguments"));
       }
@@ -333,9 +333,10 @@
       if (!toolName) {
         return Promise.reject(new Error("Unknown action: " + token));
       }
+      var applyRecord = !options || options.applyRecord !== false;
       return dispatchTool(toolName, callBody(payload)).then(function (result) {
         var widgetData = widgetDataFromToolResult(result);
-        if (callResultApplies(widgetData)) mcpUI.applyData(widgetData);
+        if (applyRecord && callResultApplies(widgetData)) mcpUI.applyData(widgetData);
         var payloadResult = structuredPayload(result);
         if (payloadResult && payloadResult.contextUpdate) publishContext(payloadResult.contextUpdate);
         return payloadResult;

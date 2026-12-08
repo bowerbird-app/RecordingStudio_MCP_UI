@@ -41,5 +41,17 @@ module Demo
       text = @data["note"]
       text.is_a?(String) ? text : ""
     end
+
+    def stamp_args
+      { "parent_id" => "$record.id" }.to_json
+    end
+
+    def choices_args
+      { "parent_id" => "$record.id" }.to_json
+    end
+
+    def choice_args
+      { "parent_id" => "$record.id", "choice_id" => "$item.id" }.to_json
+    end
   end
 end

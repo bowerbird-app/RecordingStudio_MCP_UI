@@ -224,8 +224,9 @@ async function startWidget(options) {
   const config = {
     widgetId: "projects.preview",
     actions: options.actions || ACTIONS,
-    data: { id: "proj-1", title: "Beach", revision: 2, pin_label: "Not pinned" }
+    data: options.data || { id: "proj-1", title: "Beach", revision: 2, pin_label: "Not pinned" }
   };
+  if (options.decorate) options.decorate(parts);
   const windowLike = makeWindow(config, parts.root, listeners);
   attachMockHost(windowLike, {
     hostContext: options.hostContext || {
@@ -517,4 +518,271 @@ test("a second form submit while the call is in flight does not send twice", asy
   } finally {
     release();
   }
+});
+
+test("runtime args read the current record and leave other strings alone", async () => {
+  const widget = await startWidget({
+    data: {
+      id: "render-time",
+      title: "Beach",
+      revision: 0,
+      active: false,
+      note: null,
+      blob: "<b>no</b>",
+      meta: { label: "<b>x</b>", n: 2 }
+    },
+    onToolCall() { return { pressed: true }; }
+  });
+  widget.parts.pin.setAttribute("data-mcp-args", JSON.stringify({
+    parent_id: "$record.id",
+    count: "$record.revision",
+    on: "$record.active",
+    note: "$record.note",
+    html: "$record.blob",
+    meta: "$record.meta",
+    literal: "id=$record.id",
+    bare: "$record",
+    spaced: " $record.id",
+    nested: { parent_id: "$record.id" },
+    ids: ["$record.id", "plain"]
+  }));
+  widget.ctx.mcpUI.applyData({
+    id: "after-render",
+    title: "Beach",
+    revision: 0,
+    active: false,
+    note: null,
+    blob: "<b>no</b>",
+    meta: { label: "<b>x</b>", n: 2 }
+  });
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  const args = widget.calls[0].arguments;
+  assert.equal(args.parent_id, "after-render");
+  assert.equal(args.count, 0);
+  assert.equal(args.on, false);
+  assert.equal(args.note, null);
+  assert.equal(args.html, "<b>no</b>");
+  assert.equal(JSON.stringify(args.meta), JSON.stringify({ label: "<b>x</b>", n: 2 }));
+  assert.equal(args.literal, "id=$record.id");
+  assert.equal(args.bare, "$record");
+  assert.equal(args.spaced, " $record.id");
+  assert.equal(args.nested.parent_id, "after-render");
+  assert.equal(JSON.stringify(args.ids), JSON.stringify(["after-render", "plain"]));
+  args.meta.label = "changed";
+  assert.equal(widget.ctx.mcpUI.data().meta.label, "<b>x</b>");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.parts.title.children.length, 0);
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-args").includes("$record.id"), true);
+});
+
+test("a missing runtime path does not call and shows the error", async () => {
+  const widget = await startWidget();
+  const status = el("p", { "data-mcp-status": "", hidden: "hidden" });
+  widget.parts.root.appendChild(status);
+  for (const raw of [
+    JSON.stringify({ parent_id: "$record.missing" }),
+    JSON.stringify({ choice_id: "$item.id" }),
+    JSON.stringify({ parent_id: "$record.constructor" })
+  ]) {
+    widget.parts.pin.setAttribute("data-mcp-args", raw);
+    widget.parts.pin.disabled = false;
+    fire(widget.listeners, "click", widget.parts.pin);
+  }
+  await flush();
+  assert.equal(widget.calls.length, 0);
+  assert.equal(status.textContent, "That field is missing.");
+  assert.equal(status.getAttribute("data-kind"), "error");
+  assert.equal(status.getAttribute("hidden"), null);
+  assert.equal(widget.parts.pin.disabled, false);
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.ctx.mcpUI.data().id, "proj-1");
+});
+
+test("a local result updates pressed and does not replace the record", async () => {
+  const widget = await startWidget({
+    onToolCall() {
+      return { ok: true, pressed: true, data: { title: "Gone", pin_label: "Nope", pressed: true } };
+    }
+  });
+  widget.parts.pin.setAttribute("data-mcp-result", "local");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(widget.parts.pin.getAttribute("aria-pressed"), "true");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.parts.label.textContent, "Not pinned");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+});
+
+test("a named result region rebinds that region only", async () => {
+  const widget = await startWidget({
+    onToolCall() {
+      return { ok: true, data: { title: "Gone", stamp_label: "Stamped <img>", stamped: true } };
+    }
+  });
+  const region = el("p", { "data-mcp-region": "stamp" });
+  const label = el("span", { "data-mcp-text": "stamp_label", text: "Not stamped yet" });
+  region.appendChild(label);
+  widget.parts.root.appendChild(region);
+  widget.parts.pin.setAttribute("data-mcp-result", "stamp");
+  widget.parts.pin.setAttribute("data-mcp-pressed-path", "stamped");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(label.textContent, "Stamped <img>");
+  assert.equal(label.children.length, 0);
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+  assert.equal(widget.parts.pin.getAttribute("aria-pressed"), "true");
+
+  widget.ctx.mcpUI.applyData({ id: "proj-1", title: "Still Beach", pin_label: "Not pinned" });
+  assert.equal(widget.parts.title.textContent, "Still Beach");
+  assert.equal(label.textContent, "Stamped <img>");
+});
+
+test("pressed path accepts only a boolean", async () => {
+  let payload = { selected: true, title: "Gone", pressed: false };
+  const widget = await startWidget({
+    onToolCall() { return payload; }
+  });
+  widget.parts.pin.setAttribute("data-mcp-result", "local");
+  widget.parts.pin.setAttribute("data-mcp-pressed-path", "selected");
+  widget.parts.pin.setAttribute("data-mcp-args", "{}");
+
+  async function click() {
+    widget.parts.pin.disabled = false;
+    fire(widget.listeners, "click", widget.parts.pin);
+    await flush();
+  }
+
+  await click();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(widget.parts.title.textContent, "Beach");
+
+  payload = { data: { selected: false, title: "Gone" }, selected: true };
+  await click();
+  assert.equal(widget.parts.pin.getAttribute("aria-pressed"), "false");
+
+  payload = { selected: "true", pressed: true };
+  await click();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+
+  payload = { selected: 1, pressed: true };
+  await click();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+
+  payload = { selected: 0 };
+  await click();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+
+  payload = { pressed: true, title: "Gone" };
+  await click();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+
+  payload = { data: { selected: "yes" }, selected: true };
+  await click();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+});
+
+test("a local call error restores pressed and leaves the record", async () => {
+  const widget = await startWidget({
+    onToolCall() {
+      return { isError: true, content: [{ type: "text", text: "nope" }] };
+    }
+  });
+  const status = el("p", { "data-mcp-status": "" });
+  widget.parts.root.appendChild(status);
+  widget.parts.pin.setAttribute("data-mcp-result", "local");
+  widget.parts.pin.setAttribute("data-mcp-pressed", "true");
+  widget.parts.pin.setAttribute("aria-pressed", "true");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.deepEqual(pinState(widget.parts.pin), { pressed: "true", aria: "true", disabled: false });
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+  assert.equal(status.textContent, "nope");
+  assert.equal(status.getAttribute("data-kind"), "error");
+  assert.equal(status.children.length, 0);
+});
+
+test("a load paints its element without replacing the record and retries until the field exists", async () => {
+  const widget = await startWidget({
+    data: { title: "Beach" },
+    actions: Object.assign({ choices: "projects.choices" }, ACTIONS),
+    decorate(parts) {
+      parts.status = el("p", { "data-mcp-status": "", hidden: "hidden" });
+      parts.load = el("div", {
+        "data-mcp-load": "projects.choices",
+        "data-mcp-args": JSON.stringify({ parent_id: "$record.id" })
+      });
+      parts.loadLabel = el("span", { "data-mcp-text": "pin_label", text: "Before" });
+      parts.load.appendChild(parts.loadLabel);
+      parts.root.appendChild(parts.status);
+      parts.root.appendChild(parts.load);
+    },
+    onToolCall(params) {
+      assert.notEqual(params.name, "projects.destroy");
+      return { ok: true, data: { title: "Gone", pin_label: "From load" } };
+    }
+  });
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.parts.status.textContent, "That field is missing.");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.parts.loadLabel.textContent, "Before");
+
+  widget.ctx.mcpUI.applyData({ id: "late-id", title: "Beach", pin_label: "Not pinned" });
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].name, "projects.choices");
+  assert.equal(widget.calls[0].arguments.parent_id, "late-id");
+  assert.equal(widget.parts.loadLabel.textContent, "From load");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+  assert.equal(widget.parts.status.textContent, "");
+  assert.equal(widget.parts.status.getAttribute("data-kind"), null);
+
+  widget.ctx.mcpUI.applyData({ id: "again", title: "Still Beach", pin_label: "Not pinned" });
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.parts.title.textContent, "Still Beach");
+  assert.equal(widget.parts.loadLabel.textContent, "From load");
+});
+
+test("an unregistered load or call is rejected and applyRecord false does not bypass the actions map", async () => {
+  const widget = await startWidget({
+    decorate(parts) {
+      parts.status = el("p", { "data-mcp-status": "" });
+      parts.load = el("div", {
+        "data-mcp-load": "projects.destroy",
+        "data-mcp-args": JSON.stringify({ parent_id: "$record.id" })
+      });
+      parts.root.appendChild(parts.status);
+      parts.root.appendChild(parts.load);
+    }
+  });
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.parts.status.textContent, "Unknown action: projects.destroy");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+
+  widget.parts.pin.setAttribute("data-mcp-call", "projects.secret");
+  widget.parts.pin.setAttribute("data-mcp-result", "local");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.parts.pin.disabled, false);
+  assert.equal(widget.parts.status.textContent, "Unknown action: projects.secret");
+  await assert.rejects(
+    () => widget.ctx.mcpUI.callTool("projects.secret", { id: "proj-1" }, { applyRecord: false }),
+    (error) => {
+      assert.equal(error.message, "Unknown action: projects.secret");
+      return true;
+    }
+  );
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.ctx.mcpUI.data().id, "proj-1");
 });

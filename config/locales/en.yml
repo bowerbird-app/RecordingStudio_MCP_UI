@@ -5,3 +5,8 @@ en:
         saving: "Saving…"
         saved: "Saved"
         save_failed: "Save failed"
+      calls:
+        missing_field: "That field is missing."
+        bad_target: "That result target is not valid."
+        missing_spot: "That spot is missing."
+        failed: "That didn't work."
