@@ -131,7 +131,17 @@ html.mcp-display-mode-inline #mcp-ui-root,
 
 .mcp-ui-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+[data-mcp-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--mcp-ui-save-accent-color);
+}
+
+form[data-mcp-form][hidden],
+.mcp-ui-form[hidden] {
+  display: none;
 }
 
 .mcp-ui-status[data-kind="error"] { color: var(--mcp-ui-status-error-color); }

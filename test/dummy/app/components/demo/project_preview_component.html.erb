@@ -11,6 +11,8 @@
       <h3 data-mcp-text="title"><%= ERB::Util.html_escape(title.to_s) %></h3>
       <p data-mcp-text="description"><%= ERB::Util.html_escape(description.to_s) %></p>
       <p data-mcp-text="status"><%= ERB::Util.html_escape(status.to_s) %></p>
+      <p data-mcp-text="pin_label"><%= ERB::Util.html_escape(pin_label) %></p>
+      <p data-mcp-text="note"><%= ERB::Util.html_escape(note_text) %></p>
     </div>
   <% end %>
   <% card.footer do %>
@@ -29,6 +31,37 @@
         type: "button",
         data: { mcp_expand: true }
       ) %>
+      <%= render FlatPack::Button::Component.new(
+        text: "Pin",
+        style: :secondary,
+        size: :md,
+        type: "button",
+        aria: { pressed: pressed_value },
+        data: { mcp_call: "projects.pin", mcp_args: pin_args, mcp_pressed: pressed_value }
+      ) %>
+      <%= render FlatPack::Button::Component.new(
+        text: "Leave a note",
+        style: :primary,
+        size: :md,
+        type: "button",
+        data: { mcp_form: "projects.note" }
+      ) %>
     </div>
+    <form data-mcp-form="projects.note" class="mcp-ui-form" hidden>
+      <%= render FlatPack::TextInput::Component.new(
+        name: "note",
+        id: "project_note",
+        label: "Note",
+        placeholder: "A line for the card",
+        data: { mcp_field: true }
+      ) %>
+      <input type="hidden" name="id" data-mcp-field value="<%= ERB::Util.html_escape(record_id) %>">
+      <%= render FlatPack::Button::Component.new(
+        text: "Send note",
+        style: :primary,
+        size: :md,
+        type: "submit"
+      ) %>
+    </form>
   <% end %>
 <% end %>

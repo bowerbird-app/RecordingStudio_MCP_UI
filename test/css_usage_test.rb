@@ -103,6 +103,10 @@ class CssUsageTest < Minitest::Test
       [data-mcp-item-id] { outline: 0; }
       [data-kind] { color: blue; }
       [data-mcp-display-mode] { display: block; }
+      [data-mcp-call] { cursor: pointer; }
+      [data-mcp-form] { display: block; }
+      [data-mcp-pressed] { box-shadow: none; }
+      [aria-pressed] { cursor: pointer; }
       .mcp-display-mode-inline { min-height: 1px; }
       .mcp-display-mode-fullscreen { min-height: 2px; }
       .is-saving { opacity: 0.5; }
@@ -128,6 +132,10 @@ class CssUsageTest < Minitest::Test
                  RecordingStudio::McpUi::CssUsageRecords::RECORDS_RUNTIME_ATTRS
     assert_includes filtered, "[data-kind]"
     assert_includes filtered, "[data-mcp-display-mode]"
+    assert_includes filtered, "[data-mcp-call]"
+    assert_includes filtered, "[data-mcp-form]"
+    assert_includes filtered, "[data-mcp-pressed]"
+    assert_includes filtered, "[aria-pressed]"
     assert_includes filtered, ".mcp-display-mode-inline"
     assert_includes filtered, ".mcp-display-mode-fullscreen"
     assert_includes filtered, ".is-saving"

@@ -42,13 +42,69 @@
     return new Error(text || "Tool call failed");
   }
 
-  function toolNameFor(aliasName) {
+  function actionMap() {
     var actions = config.actions;
-    if (!actions || typeof actions !== "object" || Array.isArray(actions)) return undefined;
-    if (!Object.prototype.hasOwnProperty.call(actions, aliasName)) return undefined;
+    if (!actions || typeof actions !== "object" || Array.isArray(actions)) return null;
+    return actions;
+  }
+
+  function toolNameFor(aliasName) {
+    var actions = actionMap();
+    if (!actions || !Object.prototype.hasOwnProperty.call(actions, aliasName)) return undefined;
     var name = actions[aliasName];
     if (typeof name !== "string" || !name) return undefined;
     return name;
+  }
+
+  function registeredTool(token) {
+    if (typeof token !== "string" || !token) return undefined;
+    var aliased = toolNameFor(token);
+    if (aliased) return aliased;
+    var actions = actionMap();
+    if (!actions) return undefined;
+    var keys = Object.keys(actions);
+    var i;
+    for (i = 0; i < keys.length; i++) {
+      var name = actions[keys[i]];
+      if (typeof name === "string" && name === token) return name;
+    }
+    return undefined;
+  }
+
+  function callResultApplies(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) return false;
+    var keys = Object.keys(record);
+    var i;
+    for (i = 0; i < keys.length; i++) {
+      if (keys[i] !== "pressed" && keys[i] !== "ok" && keys[i] !== "contextUpdate") return true;
+    }
+    return false;
+  }
+
+  function callBody(payload) {
+    var body = Object.create(null);
+    var source = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+    Object.keys(source).forEach(function (key) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") return;
+      body[key] = source[key];
+    });
+    return body;
+  }
+
+  function dispatchTool(toolName, payload) {
+    if (!app || typeof app.callServerTool !== "function") {
+      return Promise.reject(new Error("No action transport"));
+    }
+    return app.callServerTool({ name: toolName, arguments: payload }).then(function (result) {
+      if (result && result.isError === true) {
+        return Promise.reject(mcpToolError(result));
+      }
+      var payloadResult = structuredPayload(result);
+      if (payloadResult && payloadResult.ok === false) {
+        return Promise.reject(payloadResult);
+      }
+      return result;
+    });
   }
 
   function structuredPayload(result) {
@@ -255,21 +311,33 @@
       if (!toolName) {
         return Promise.reject(new Error("Unknown action alias: " + aliasName));
       }
-      if (!app || typeof app.callServerTool !== "function") {
-        return Promise.reject(new Error("No action transport"));
-      }
-
-      var body = argumentsForCall(payload);
-
-      return app.callServerTool({ name: toolName, arguments: body }).then(function (result) {
-        if (result && result.isError === true) {
-          return Promise.reject(mcpToolError(result));
-        }
-        var payloadResult = structuredPayload(result);
-        if (payloadResult && payloadResult.ok === false) {
-          return Promise.reject(payloadResult);
-        }
+      return dispatchTool(toolName, argumentsForCall(payload)).then(function (result) {
         applyAcceptedToolResult(result);
+        return structuredPayload(result);
+      });
+    },
+    callTool: function (token, payload) {
+      if (payload != null && (typeof payload !== "object" || Array.isArray(payload))) {
+        return Promise.reject(new Error("Invalid arguments"));
+      }
+      if (payload && typeof payload === "object") {
+        var keys = Object.keys(payload);
+        var i;
+        for (i = 0; i < keys.length; i++) {
+          if (keys[i] === "__proto__" || keys[i] === "constructor" || keys[i] === "prototype") {
+            return Promise.reject(new Error("Invalid arguments"));
+          }
+        }
+      }
+      var toolName = registeredTool(token);
+      if (!toolName) {
+        return Promise.reject(new Error("Unknown action: " + token));
+      }
+      return dispatchTool(toolName, callBody(payload)).then(function (result) {
+        var widgetData = widgetDataFromToolResult(result);
+        if (callResultApplies(widgetData)) mcpUI.applyData(widgetData);
+        var payloadResult = structuredPayload(result);
+        if (payloadResult && payloadResult.contextUpdate) publishContext(payloadResult.contextUpdate);
         return payloadResult;
       });
     },

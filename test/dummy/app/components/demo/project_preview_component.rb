@@ -17,5 +17,29 @@ module Demo
     def status
       @data["status"]
     end
+
+    def record_id
+      @data["id"].to_s
+    end
+
+    def pin_args
+      { "id" => @data["id"] }.to_json
+    end
+
+    def pressed_value
+      @data["pressed"] == true ? "true" : "false"
+    end
+
+    def pin_label
+      label = @data["pin_label"]
+      return label if label.is_a?(String) && !label.empty?
+
+      "Not pinned"
+    end
+
+    def note_text
+      text = @data["note"]
+      text.is_a?(String) ? text : ""
+    end
   end
 end

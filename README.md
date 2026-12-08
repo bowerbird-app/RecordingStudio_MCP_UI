@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.10.0"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.11.0"
 ```
 
 ```bash
@@ -97,7 +97,8 @@ Packaged documents define `window.mcpUI`:
 - `mcpUI.data()` / `mcpUI.applyData(data)` / `mcpUI.reset()`
 - `mcpUI.markDirty()` / `mcpUI.isDirty()`
 - `mcpUI.onData(listener)` — listener receives `(data, { dirty, dataChanged })`. `dataChanged` is true for `applyData`, `reset`, start, and accepted tool results. `markDirty` only flips `dirty`.
-- `mcpUI.execute(alias, payload)` — looks up the real tool name and calls `app.callServerTool`; rejects unknown aliases without sending; rejects with `No action transport` when no host is connected
+- `mcpUI.execute(alias, payload)` — looks up the real tool name and calls `app.callServerTool`; rejects unknown aliases without sending; rejects with `No action transport` when no host is connected. Aliases only. A registered tool name is not an alias.
+- `mcpUI.callTool(name, payload)` — calls a registered alias or tool name with `app.callServerTool`. Rejects with `Unknown action: <name>` when `name` is not in the widget `actions` map, and with `Invalid arguments` when `payload` is not an object or has a top-level `__proto__`, `constructor`, or `prototype` key. Does not fill blank `id` or `revision`. If the same string is both an alias and another action's tool name, the alias wins. A result record with fields other than `pressed`, `ok`, and `contextUpdate` is applied as widget data. A result that is only `{ pressed: true }` does not replace the record.
 - `mcpUI.openLink(url)` calls `app.openLink({ url })`, the MCP Apps `ui/open-link` request. Pass an absolute `http:` or `https:` URL. The call sends the parsed URL. `javascript:`, `data:`, relative URLs, other schemes, and strings with surrounding whitespace or control characters reject with `URL must be an absolute http or https URL` before the request. When no host is connected, the call rejects with `No link transport`. When the host returns `isError`, the call rejects with `Host could not open the link`. The host may ask the user to confirm.
 - `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline` or `fullscreen`. The call always resolves with `{ mode }`. When the host does not list the mode in `availableDisplayModes`, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
 - `mcpUI.displayMode()` is the last applied host mode. `mcpUI.onDisplayMode(listener)` runs when that mode changes.
@@ -137,6 +138,43 @@ Firefox does not support `style()` container queries, so that branch does not ap
 - Collapse back with `mcpUI.requestDisplayMode("inline")`, or let the host close fullscreen with its own control.
 
 When the host does not list the mode in `availableDisplayModes`, the click does nothing and the widget stays inline. Do not detect hosts or add `_meta` keys.
+
+### Call a tool from a button
+
+Put `data-mcp-call` on a control. The value is a registered alias or the registered tool name. A click calls `mcpUI.callTool`, which is an ordinary `tools/call` under the server's normal authorization.
+
+`data-mcp-args` is a JSON object. Leave it off to send `{}`. Invalid JSON, arrays, and other non-objects do not call. A top-level `__proto__`, `constructor`, or `prototype` key does not call.
+
+A name outside the widget `actions` map does not call. That includes a tool that exists only inside the access grant. `mcpUI.execute` has the same gate for aliases. Register the tool on the widget or the click does nothing.
+
+The control is disabled while the call is in flight. A second click does not send a second call.
+
+`data-mcp-pressed` and `aria-pressed` are the toggle state. Boot writes them from the result. It does not change them on click.
+
+Read `pressed` as a boolean:
+
+1. Use `structuredContent` when it is an object. Otherwise use the result object.
+2. If that object has an own `data` object and `data.pressed` is a boolean, use `data.pressed`.
+3. Otherwise, if the outer object's own `pressed` is a boolean, use that.
+4. Any other value leaves the previous attributes in place.
+
+Boot sets both attributes to `true` or `false`. On error, and when `pressed` is missing or not a boolean, it restores the attributes from before the click.
+
+Tool-result strings stay on the existing binders. Text uses `textContent`. Rich text uses `data-mcp-html-field`. `pressed` is only that boolean. The runtime does not write result strings into HTML.
+
+If the returned record has any field other than `pressed`, `ok`, and `contextUpdate`, boot applies that record the same way `mcpUI.execute` does. Return the record you want painted. A result that is only `{ "pressed": true }` updates the button and leaves the open record in place.
+
+A click on `[data-mcp-link]` still opens the link and does not call a tool. A click on `[data-mcp-call]` does not request fullscreen.
+
+### Open a form
+
+`data-mcp-form` on a button names the tool. The click calls `mcpUI.requestDisplayMode("fullscreen")`, then shows the `form` whose `data-mcp-form` is that same value by removing `hidden`.
+
+If the host does not list `fullscreen` in `availableDisplayModes`, the mode stays `inline` and the form still opens.
+
+`data-mcp-form` on the `<form>` is the tool name or alias. A click on the submit control, Enter in a field, or the form `submit` event calls `mcpUI.callTool` with the `[data-mcp-field]` values. Reading those fields is the editor `collect` path: plain names, bracket names, checkboxes, and `data-mcp-type`. The click path still sends when the frame sandbox blocks native form submission. The form does not navigate. Submit controls are disabled while the call is in flight. A second submit does not send a second call.
+
+The same `actions` gate applies. An unknown tool does not call.
 
 ### Fill an image from data
 
@@ -318,13 +356,13 @@ The gem ships English only under `recording_studio.mcp_ui.editor.*` in `config/l
 - If the API supplies a revision, a stale save returns a conflict instead of overwriting.
 - Packaged HTML strips keys matching token/secret/password/authorization/api_key/credential.
 - CSP defaults to no network, no frames, inline script/style only. Opening a link does not change CSP. The host opens it. Remote images need `resource_domains` in `_meta.ui.csp.resourceDomains`.
-- Treat tool-result data as untrusted. Escape it in components unless you bind it with `data-mcp-html-field`, which sanitizes to the allowlist above. `mcpUI.openLink` allows only absolute `http:` and `https:` URLs.
+- Treat tool-result data as untrusted. Escape it in components unless you bind it with `data-mcp-html-field`, which sanitizes to the allowlist above. `pressed` is accepted only as a boolean. `mcpUI.openLink` allows only absolute `http:` and `https:` URLs.
 
 ## Dummy app
 
 Sign in at `/users/sign_in` with `admin@admin.com` / `Password123!`.
 
-- Demo A: `/demos/:id` — read-only Project card (Accessible `:view` on the current workspace). Open project reads `url` from the tool result (`https://example.com/demos/<id>`) and asks the host to open it.
+- Demo A: `/demos/:id` — project card in an MCP Apps iframe (Accessible `:view` on the current workspace). Open project reads `url` from the tool result (`https://example.com/demos/<id>`) and asks the host to open it. Pin calls `projects.pin`. Leave a note opens the `projects.note` form in fullscreen, or inline when the host does not list fullscreen. The dummy host answers `projects.pin` and `projects.note`. They are not API endpoints.
 - Demo B: `/demos/:id/edit` — editor that POSTs to `Demo::ProjectUpdate` (Accessible `:edit` on the current workspace). Status, Save, and Cancel are FlatPack components; the form uses `p-6`. Dummy Tailwind in `compiled_css_path` styles them in the packaged document.
 - Packaged document: `/demos/:id/document?widget=projects.preview`
 

@@ -422,6 +422,165 @@
     return "";
   }
 
+  function tagOf(node) {
+    return String((node && (node.tagName || node.nodeName)) || "").toUpperCase();
+  }
+
+  function isForm(node) {
+    return tagOf(node) === "FORM";
+  }
+
+  function writeOptional(node, name, value) {
+    if (value == null) node.removeAttribute(name);
+    else node.setAttribute(name, value);
+  }
+
+  function setControlDisabled(node, disabled) {
+    node.disabled = !!disabled;
+    if (disabled) node.setAttribute("disabled", "disabled");
+    else node.removeAttribute("disabled");
+  }
+
+  function readCallArgs(node) {
+    var raw = node.getAttribute("data-mcp-args");
+    if (raw == null || String(raw).trim() === "") return {};
+    var parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      return null;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    var keys = Object.keys(parsed);
+    var i;
+    for (i = 0; i < keys.length; i++) {
+      if (keys[i] === "__proto__" || keys[i] === "constructor" || keys[i] === "prototype") return null;
+    }
+    return parsed;
+  }
+
+  function pressedFrom(payload) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+    var record = payload.data;
+    if (record && typeof record === "object" && !Array.isArray(record) &&
+        Object.prototype.hasOwnProperty.call(record, "pressed") && typeof record.pressed === "boolean") {
+      return record.pressed;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, "pressed") && typeof payload.pressed === "boolean") {
+      return payload.pressed;
+    }
+    return null;
+  }
+
+  function applyPressed(button, pressed) {
+    var text = pressed ? "true" : "false";
+    button.setAttribute("data-mcp-pressed", text);
+    button.setAttribute("aria-pressed", text);
+  }
+
+  function formFor(token) {
+    if (!token || !document.querySelectorAll) return null;
+    var nodes = document.querySelectorAll("[data-mcp-form]");
+    var i;
+    for (i = 0; i < nodes.length; i++) {
+      if (!isForm(nodes[i])) continue;
+      if (nodes[i].getAttribute("data-mcp-form") === token) return nodes[i];
+    }
+    return null;
+  }
+
+  function reveal(form) {
+    form.hidden = false;
+    if (form.removeAttribute) form.removeAttribute("hidden");
+  }
+
+  function formControls(form) {
+    var buttons = form.querySelectorAll ? form.querySelectorAll("button") : [];
+    var inputs = form.querySelectorAll ? form.querySelectorAll("input") : [];
+    return Array.prototype.slice.call(buttons).concat(Array.prototype.slice.call(inputs));
+  }
+
+  function setFormBusy(form, busy) {
+    formControls(form).forEach(function (node) {
+      var type = String(node.type || (node.getAttribute && node.getAttribute("type")) || "").toLowerCase();
+      if (tagOf(node) === "BUTTON" && type === "") type = "submit";
+      if (type !== "submit") return;
+      setControlDisabled(node, busy);
+    });
+  }
+
+  function controlOf(node) {
+    var current = node;
+    while (current && current.nodeType === 1) {
+      var tag = tagOf(current);
+      if (tag === "BUTTON" || tag === "INPUT") return current;
+      current = current.parentNode;
+    }
+    return null;
+  }
+
+  function submitsForm(node) {
+    var control = controlOf(node);
+    if (!control) return false;
+    var type = String(control.type || (control.getAttribute && control.getAttribute("type")) || "").toLowerCase();
+    if (tagOf(control) === "BUTTON") return type === "" || type === "submit";
+    return type === "submit";
+  }
+
+  function submitForm(form) {
+    if (!form || form.getAttribute("data-mcp-form-busy") === "true") return;
+    if (!root.mcpUI || typeof root.mcpUI.callTool !== "function") return;
+    if (!root.McpEditorController || typeof root.McpEditorController.collect !== "function") return;
+    var fields = root.McpEditorController.collect(form);
+    form.setAttribute("data-mcp-form-busy", "true");
+    setFormBusy(form, true);
+    root.mcpUI.callTool(form.getAttribute("data-mcp-form"), fields).catch(function () {
+      return null;
+    }).then(function () {
+      form.removeAttribute("data-mcp-form-busy");
+      setFormBusy(form, false);
+    });
+  }
+
+  function callButton(button) {
+    if (!button || button.disabled || button.getAttribute("data-mcp-call-busy") === "true") return;
+    if (!root.mcpUI || typeof root.mcpUI.callTool !== "function") return;
+    var args = readCallArgs(button);
+    if (args == null) return;
+    var priorPressed = button.getAttribute("data-mcp-pressed");
+    var priorAria = button.getAttribute("aria-pressed");
+    button.setAttribute("data-mcp-call-busy", "true");
+    setControlDisabled(button, true);
+    root.mcpUI.callTool(button.getAttribute("data-mcp-call"), args).then(function (payload) {
+      var pressed = pressedFrom(payload);
+      if (pressed === true || pressed === false) applyPressed(button, pressed);
+      else {
+        writeOptional(button, "data-mcp-pressed", priorPressed);
+        writeOptional(button, "aria-pressed", priorAria);
+      }
+    }).catch(function () {
+      writeOptional(button, "data-mcp-pressed", priorPressed);
+      writeOptional(button, "aria-pressed", priorAria);
+    }).then(function () {
+      button.removeAttribute("data-mcp-call-busy");
+      setControlDisabled(button, false);
+    });
+  }
+
+  function openForm(opener) {
+    var token = opener.getAttribute("data-mcp-form") || "";
+    var form = formFor(token);
+    if (!form || !root.mcpUI) return;
+    var request = typeof root.mcpUI.requestDisplayMode === "function"
+      ? root.mcpUI.requestDisplayMode("fullscreen")
+      : Promise.resolve({ mode: "inline" });
+    Promise.resolve(request).then(function () {
+      reveal(form);
+    }).catch(function () {
+      reveal(form);
+    });
+  }
+
   function onWidgetClick(event) {
     var target = event && event.target;
     if (!target || typeof target.closest !== "function") return;
@@ -434,11 +593,49 @@
       });
       return;
     }
+    var call = target.closest("[data-mcp-call]");
+    if (call) {
+      if (event.preventDefault) event.preventDefault();
+      callButton(call);
+      return;
+    }
+    var marked = target.closest("[data-mcp-form]");
+    if (marked && isForm(marked)) {
+      if (submitsForm(target)) {
+        if (event.preventDefault) event.preventDefault();
+        submitForm(marked);
+      }
+      return;
+    }
+    if (marked) {
+      if (event.preventDefault) event.preventDefault();
+      openForm(marked);
+      return;
+    }
     var expand = target.closest("[data-mcp-expand]");
     if (!expand || !root.mcpUI || typeof root.mcpUI.requestDisplayMode !== "function") return;
     if (event.preventDefault) event.preventDefault();
     if (expandPending) return;
     expandToFullscreen(collectionItemFrom(expand));
+  }
+
+  function onWidgetKeyDown(event) {
+    if (!event || event.key !== "Enter") return;
+    var target = event.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (tagOf(target) === "TEXTAREA" || submitsForm(target)) return;
+    var form = target.closest("[data-mcp-form]");
+    if (!form || !isForm(form)) return;
+    if (event.preventDefault) event.preventDefault();
+    submitForm(form);
+  }
+
+  function onWidgetSubmit(event) {
+    var form = event && event.target;
+    if (!form || typeof form.getAttribute !== "function") return;
+    if (form.getAttribute("data-mcp-form") == null || !isForm(form)) return;
+    if (event.preventDefault) event.preventDefault();
+    submitForm(form);
   }
 
   function collectionItemFrom(expand) {
@@ -516,7 +713,11 @@
 
   function boot() {
     if (!root.mcpUI) return;
-    if (document.addEventListener) document.addEventListener("click", onWidgetClick);
+    if (document.addEventListener) {
+      document.addEventListener("click", onWidgetClick);
+      document.addEventListener("keydown", onWidgetKeyDown);
+      document.addEventListener("submit", onWidgetSubmit);
+    }
     root.mcpUI.onData(function (data) {
       paint(data);
     });

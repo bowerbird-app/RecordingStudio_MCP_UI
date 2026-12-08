@@ -8,7 +8,7 @@ This Rails app exists to validate RecordingStudio MCP UI in a real host applicat
 - `Current.actor` wiring for Recording Studio events
 - Root workspace plus seeded folder and page recordables
 - Recording Studio default layout, FlatPack assets, and Tailwind source scanning
-- Two MCP UI demos: a Project preview card and a Project editor (Status is FlatPack Select; Save/Cancel are FlatPack Buttons; the form uses `p-6`, styled by dummy Tailwind in `compiled_css_path`). The preview card's Open project button is a FlatPack button with `data-mcp-link-field="url"`. See it big is `[data-mcp-expand]`. The payload `url` is `https://example.com/demos/<id>`. Preview registers `actions.show` as `projects.show`. Preview needs Accessible `:view` on the current workspace; save needs `:edit`. The editor has no repeatable rows. A host that adds them marks each row with `data-mcp-row` and, when reset should restore connect order, puts `data-mcp-restore-order` on the editor. `npm run build:widgets` bundles Stimulus and selected FlatPack controllers with esbuild into `app/assets/builds/mcp_ui_widgets.js`, which packaged documents inline.
+- Two MCP UI demos: a Project card and a Project editor (Status is FlatPack Select; Save/Cancel are FlatPack Buttons; the form uses `p-6`, styled by dummy Tailwind in `compiled_css_path`). The card's Open project button is a FlatPack button with `data-mcp-link-field="url"`. See it big is `[data-mcp-expand]`. Pin is `data-mcp-call="projects.pin"`. Leave a note is `data-mcp-form="projects.note"` and opens a FlatPack text field. The payload `url` is `https://example.com/demos/<id>`. Preview registers `show`, `pin`, and `note`. The dummy host answers `projects.pin` and `projects.note`. They are not API endpoints. It sets the iframe height from `ui/notifications/size-changed`, so the card's padding is not clipped by `min-h-96`. Preview needs Accessible `:view` on the current workspace; save needs `:edit`. The editor has no repeatable rows. A host that adds them marks each row with `data-mcp-row` and, when reset should restore connect order, puts `data-mcp-restore-order` on the editor. `npm run build:widgets` bundles Stimulus and selected FlatPack controllers with esbuild into `app/assets/builds/mcp_ui_widgets.js`, which packaged documents inline.
 - Mounted `RecordingStudio::Engine` route behavior inside a host app. MCP UI widgets are packaged in-process; the dummy does not mount the MCP UI engine.
 - Recording Studio Logs run tables (`bin/rails generate recording_studio_logs:migrations`) so MCP usage logging can write during dummy tests.
 - Dummy-only `/docs/*` pages for gem-specific onboarding
@@ -34,7 +34,7 @@ Dev defaults (override with env):
 
 ## MCP over a tunnel
 
-The dummy mounts API, Oauth, MCP, Users, and the well-known discovery routes. Widget buttons call the real tool names (`projects.show`, `projects.update`).
+The dummy mounts API, Oauth, MCP, Users, and the well-known discovery routes. The editor calls the real tool name `projects.update`. The card's pin and note actions are answered by the demo host (`projects.pin`, `projects.note`), not by API endpoints.
 
 ```bash
 cd test/dummy
