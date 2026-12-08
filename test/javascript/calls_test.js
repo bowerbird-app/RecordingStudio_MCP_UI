@@ -239,7 +239,7 @@ async function startWidget(options) {
       return {
         ok: true,
         pressed: true,
-        data: { title: "Beach", pin_label: "Pinned", pressed: true }
+        data: { id: "proj-1", title: "Beach", pin_label: "Pinned", pressed: true }
       };
     },
     onRequestDisplayMode(params) {
@@ -279,7 +279,7 @@ test("a call button sends the registered tool and sets pressed from the result",
 test("pressed is the server boolean, including false and a data object that wins", async () => {
   const stay = await startWidget({
     onToolCall() {
-      return { ok: true, pressed: false, data: { title: "Beach", pin_label: "Not pinned" } };
+      return { ok: true, pressed: false, data: { id: "proj-1", title: "Beach", pin_label: "Not pinned" } };
     }
   });
   fire(stay.listeners, "click", stay.parts.pin);
@@ -289,7 +289,7 @@ test("pressed is the server boolean, including false and a data object that wins
 
   const outer = await startWidget({
     onToolCall() {
-      return { ok: true, pressed: true, data: { title: "Beach", pin_label: "Pinned" } };
+      return { ok: true, pressed: true, data: { id: "proj-1", title: "Beach", pin_label: "Pinned" } };
     }
   });
   fire(outer.listeners, "click", outer.parts.pin);
@@ -298,7 +298,7 @@ test("pressed is the server boolean, including false and a data object that wins
 
   const inner = await startWidget({
     onToolCall() {
-      return { pressed: false, data: { pressed: true, title: "Beach", pin_label: "<img src=x onerror=alert(1)>" } };
+      return { pressed: false, data: { id: "proj-1", pressed: true, title: "Beach", pin_label: "<img src=x onerror=alert(1)>" } };
     }
   });
   fire(inner.listeners, "click", inner.parts.pin);
@@ -341,7 +341,7 @@ test("the button stays disabled until the call finishes and a second click does 
   const gate = new Promise((resolve) => { release = resolve; });
   const widget = await startWidget({
     onToolCall() {
-      return gate.then(() => ({ ok: true, data: { title: "Beach", pin_label: "Pinned", pressed: true } }));
+      return gate.then(() => ({ ok: true, data: { id: "proj-1", title: "Beach", pin_label: "Pinned", pressed: true } }));
     }
   });
   fire(widget.listeners, "click", widget.parts.pin);

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-08
+
+### Fixed
+- A tool result replaces the open record only when it is that record. The host's opening `ontoolresult` still paints the widget. `mcpUI.execute` still applies its result (save, show, revision). `mcpUI.callTool` without `{ applyRecord: false }` applies only when the unwrapped payload shares the open `id`, or when the widget has no `id` yet and the payload does. A root `records` collection matches the same way. Action payloads such as `{ lists: […] }` leave the record in place.
+- `ontoolresult` notifications for results the widget itself triggered with `callServerTool` do not replace the record. `data-mcp-load`, `data-mcp-refresh`, and `{ applyRecord: false }` still never replace it.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Every tool the widget calls still has to be in `actions`.
+- This is a bug fix, not a break. Widgets that relied on an action result without the open record's `id` to overwrite the card will keep the previous record. Put `id` on a same-record result, or use `data-mcp-result="local"` / a region / `{ applyRecord: false }` for other tools.
+
 ## [0.13.0] - 2026-12-08
 
 ### Added
@@ -303,7 +313,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.10.0...v0.11.0

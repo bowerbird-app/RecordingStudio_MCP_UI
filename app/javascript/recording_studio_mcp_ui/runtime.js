@@ -9,6 +9,10 @@
   var app = null;
   var displayMode = "inline";
   var APP_DISPLAY_MODES = [ "inline", "fullscreen" ];
+  var outboundCalls = 0;
+  var recentCallKeys = [];
+  var RECENT_CALL_KEYS = 8;
+  var hostOpenApplied = false;
 
   function readConfig() {
     var node = document.getElementById("mcp-ui-config");
@@ -81,6 +85,71 @@
     return false;
   }
 
+  function recordId(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) return undefined;
+    if (!Object.prototype.hasOwnProperty.call(record, "id")) return undefined;
+    var id = record.id;
+    if (id == null || id === "") return undefined;
+    return id;
+  }
+
+  function isCollectionRecord(record) {
+    return !!(record && typeof record === "object" && !Array.isArray(record) && Array.isArray(record.records));
+  }
+
+  function emptyWidgetData() {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return true;
+    return Object.keys(data).length === 0;
+  }
+
+  // A payload is the open record when it shares that record's `id`, when the
+  // widget has no `id` yet and the payload does, or when both sides are a
+  // root `records` collection (or the widget is still empty).
+  function isOpenRecord(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) return false;
+    var currentId = recordId(data);
+    var nextId = recordId(record);
+    if (nextId !== undefined) {
+      return currentId === undefined || String(currentId) === String(nextId);
+    }
+    if (currentId !== undefined) return false;
+    return isCollectionRecord(record) && (emptyWidgetData() || isCollectionRecord(data));
+  }
+
+  function resultKey(result) {
+    var payload = structuredPayload(result);
+    if (!payload) return "";
+    try {
+      return JSON.stringify(payload);
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function rememberCallResult(result) {
+    var key = resultKey(result);
+    if (!key) return;
+    recentCallKeys.push(key);
+    if (recentCallKeys.length > RECENT_CALL_KEYS) recentCallKeys.shift();
+  }
+
+  function consumeCallResult(result) {
+    var key = resultKey(result);
+    if (!key) return false;
+    var index = recentCallKeys.indexOf(key);
+    if (index < 0) return false;
+    recentCallKeys.splice(index, 1);
+    return true;
+  }
+
+  function beginOutboundCall() {
+    outboundCalls += 1;
+  }
+
+  function endOutboundCall() {
+    if (outboundCalls > 0) outboundCalls -= 1;
+  }
+
   function callBody(payload) {
     var body = Object.create(null);
     var source = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
@@ -95,15 +164,27 @@
     if (!app || typeof app.callServerTool !== "function") {
       return Promise.reject(new Error("No action transport"));
     }
+    beginOutboundCall();
     return app.callServerTool({ name: toolName, arguments: payload }).then(function (result) {
       if (result && result.isError === true) {
+        rememberCallResult(result);
         return Promise.reject(mcpToolError(result));
       }
       var payloadResult = structuredPayload(result);
       if (payloadResult && payloadResult.ok === false) {
+        rememberCallResult(result);
         return Promise.reject(payloadResult);
       }
+      rememberCallResult(result);
       return result;
+    }, function (error) {
+      return Promise.reject(error);
+    }).then(function (result) {
+      endOutboundCall();
+      return result;
+    }, function (error) {
+      endOutboundCall();
+      return Promise.reject(error);
     });
   }
 
@@ -124,12 +205,18 @@
 
   function applyHostToolResult(params) {
     if (!params || params.isError === true) return;
-    applyAcceptedToolResult(params);
+    if (outboundCalls > 0 || consumeCallResult(params)) return;
+    var replace = hostOpenApplied ? "open" : "always";
+    hostOpenApplied = true;
+    applyAcceptedToolResult(params, { replace: replace });
   }
 
-  function applyAcceptedToolResult(result) {
+  function applyAcceptedToolResult(result, options) {
     var widgetData = widgetDataFromToolResult(result);
-    if (widgetData) mcpUI.applyData(widgetData);
+    var replace = options && options.replace;
+    if (widgetData && (replace === "always" || (replace === "open" && callResultApplies(widgetData) && isOpenRecord(widgetData)))) {
+      mcpUI.applyData(widgetData);
+    }
     var payload = structuredPayload(result);
     if (payload && payload.contextUpdate) publishContext(payload.contextUpdate);
     return payload;
@@ -312,7 +399,7 @@
         return Promise.reject(new Error("Unknown action alias: " + aliasName));
       }
       return dispatchTool(toolName, argumentsForCall(payload)).then(function (result) {
-        applyAcceptedToolResult(result);
+        applyAcceptedToolResult(result, { replace: "always" });
         return structuredPayload(result);
       });
     },
@@ -335,11 +422,12 @@
       }
       var applyRecord = !options || options.applyRecord !== false;
       return dispatchTool(toolName, callBody(payload)).then(function (result) {
-        var widgetData = widgetDataFromToolResult(result);
-        if (applyRecord && callResultApplies(widgetData)) mcpUI.applyData(widgetData);
-        var payloadResult = structuredPayload(result);
-        if (payloadResult && payloadResult.contextUpdate) publishContext(payloadResult.contextUpdate);
-        return payloadResult;
+        if (applyRecord) applyAcceptedToolResult(result, { replace: "open" });
+        else {
+          var payloadResult = structuredPayload(result);
+          if (payloadResult && payloadResult.contextUpdate) publishContext(payloadResult.contextUpdate);
+        }
+        return structuredPayload(result);
       });
     },
     openLink: function (url) {

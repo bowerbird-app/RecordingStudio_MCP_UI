@@ -11,7 +11,7 @@ function initializeResult(params, extras) {
   };
 }
 
-function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, requestDisplayModeError, hangDisplayMode, hostContext, hostCapabilities } = {}) {
+function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMode, requestDisplayModeError, hangDisplayMode, hostContext, hostCapabilities, echoToolResult } = {}) {
   const listeners = [];
   const parent = {
     postMessage(message) {
@@ -34,6 +34,12 @@ function attachMockHost(windowLike, { onToolCall, onOpenLink, onRequestDisplayMo
               result: result
             };
             listeners.forEach((listener) => listener({ data: toolReply, source: parent }));
+            if (echoToolResult) {
+              listeners.forEach((listener) => listener({
+                data: { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: result },
+                source: parent
+              }));
+            }
           });
           return;
         } else if (message.method === "ui/update-model-context") {
