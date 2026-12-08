@@ -399,7 +399,7 @@
         return Promise.reject(new Error("Unknown action alias: " + aliasName));
       }
       return dispatchTool(toolName, argumentsForCall(payload)).then(function (result) {
-        applyAcceptedToolResult(result, { replace: "always" });
+        applyAcceptedToolResult(result, { replace: "open" });
         return structuredPayload(result);
       });
     },

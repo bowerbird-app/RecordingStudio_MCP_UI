@@ -358,6 +358,45 @@ test("execute still applies a save result for the open record", async () => {
   assert.equal(ctx.mcpUI.data().revision, 2);
 });
 
+test("execute of a list alias leaves the record and a same-id save still applies", async () => {
+  const windowLike = windowStub({
+    widgetId: "projects.editor",
+    actions: {
+      add_to_list: "projects.add_to_list",
+      remove_from_list: "projects.remove_from_list",
+      save: "projects.update"
+    },
+    data: { id: "proj-1", title: "Widget House", revision: 1 }
+  });
+  attachMockHost(windowLike, {
+    onToolCall(params) {
+      if (params.name === "projects.add_to_list") {
+        return { lists: [{ id: "starred", name: "Starred" }] };
+      }
+      if (params.name === "projects.remove_from_list") {
+        return { ok: true, list_id: "starred" };
+      }
+      return {
+        ok: true,
+        data: { id: "proj-1", title: "Saved", revision: 2 }
+      };
+    }
+  });
+  const ctx = loadEngine(windowLike, { boot: false });
+  await ctx.mcpUI.start();
+  await ctx.mcpUI.execute("add_to_list", { id: "proj-1" });
+  assert.equal(ctx.mcpUI.data().title, "Widget House");
+  assert.equal(ctx.mcpUI.data().lists, undefined);
+  await ctx.mcpUI.execute("remove_from_list", { id: "proj-1" });
+  assert.equal(ctx.mcpUI.data().id, "proj-1");
+  assert.equal(ctx.mcpUI.data().title, "Widget House");
+  assert.equal(ctx.mcpUI.data().list_id, undefined);
+  await ctx.mcpUI.execute("save", { title: "Saved", revision: "" });
+  assert.equal(ctx.mcpUI.data().title, "Saved");
+  assert.equal(ctx.mcpUI.data().revision, 2);
+  assert.equal(ctx.mcpUI.data().id, "proj-1");
+});
+
 test("applyRecord false does not replace even when the result shares the record id", async () => {
   const windowLike = windowStub({
     widgetId: "projects.preview",
@@ -687,13 +726,13 @@ test("execute maps the alias to the real tool name in callServerTool", async () 
     widgetId: "projects.editor",
     version: "1.0.0",
     actions: { save: "projects.update" },
-    data: { title: "Old", revision: 1 }
+    data: { id: "proj-1", title: "Old", revision: 1 }
   });
   const calls = [];
   attachMockHost(windowLike, {
     onToolCall(params) {
       calls.push(params);
-      return { ok: true, data: { title: "Saved", revision: 2 } };
+      return { ok: true, data: { id: "proj-1", title: "Saved", revision: 2 } };
     }
   });
 
