@@ -82,6 +82,19 @@ function el(tag, attrs) {
     closest(selector) { return closest(node, selector); },
     getBoundingClientRect() { return { height: 100, width: 400 }; },
     querySelectorAll(selector) { return queryAll(node, selector); },
+    get nextSibling() {
+      if (!node.parentNode) return null;
+      const index = node.parentNode.children.indexOf(node);
+      if (index < 0) return null;
+      return node.parentNode.children[index + 1] || null;
+    },
+    insertBefore(child, ref) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = node;
+      const index = ref == null ? node.children.length : node.children.indexOf(ref);
+      node.children.splice(index < 0 ? node.children.length : index, 0, child);
+      return child;
+    },
     appendChild(child) {
       if (child.parentNode) child.parentNode.removeChild(child);
       child.parentNode = node;
@@ -992,24 +1005,25 @@ test("a form resolves record refs, keeps the record, and refreshes a matching lo
   widget.parts.groupParent.value = "$record.missing";
   fire(widget.listeners, "submit", widget.parts.groupForm);
   await flush();
-  assert.equal(groups().length, 1);
-  assert.equal(loads().length, 2);
-  assert.equal(widget.parts.status.textContent, "That field is missing.");
+  assert.equal(groups().length, 2);
+  assert.equal(groups()[1].arguments.parent_id, undefined);
+  assert.equal(groups()[1].arguments.name, "East");
+  assert.equal(loads().length, 3);
   assert.equal(widget.parts.groupSubmit.disabled, false);
 
   widget.parts.groupParent.value = "$record.id";
   widget.parts.groupForm.setAttribute("data-mcp-refresh", "groups!");
   fire(widget.listeners, "submit", widget.parts.groupForm);
   await flush();
-  assert.equal(groups().length, 1);
+  assert.equal(groups().length, 2);
   assert.equal(widget.parts.status.textContent, "That result target is not valid.");
 
   widget.parts.groupForm.setAttribute("data-mcp-refresh", "groups");
   fail = true;
   fire(widget.listeners, "submit", widget.parts.groupForm);
   await flush();
-  assert.equal(groups().length, 2);
-  assert.equal(loads().length, 2);
+  assert.equal(groups().length, 3);
+  assert.equal(loads().length, 3);
   assert.equal(widget.parts.status.textContent, "nope");
   assert.equal(widget.ctx.mcpUI.data().title, "Beach");
 
@@ -1019,9 +1033,89 @@ test("a form resolves record refs, keeps the record, and refreshes a matching lo
   widget.ctx.mcpUI.applyData({ id: "proj-1", title: "Beach", pin_label: "Not pinned" });
   fire(widget.listeners, "submit", widget.parts.groupForm);
   await flush();
-  assert.equal(groups().length, 3);
-  assert.equal(loads().length, 2);
+  assert.equal(groups().length, 4);
+  assert.equal(loads().length, 3);
   assert.equal(widget.parts.spotLabel.textContent, "Stamped");
   assert.equal(widget.ctx.mcpUI.data().title, "Beach");
   assert.equal(widget.parts.title.textContent, "Beach");
+});
+
+test("a form omits an unresolved hidden placeholder and still calls", async () => {
+  const widget = await startWidget({
+    data: { id: "proj-1", title: "Beach" },
+    actions: Object.assign({ group: "projects.group" }, ACTIONS),
+    onToolCall() { return { ok: true, data: { id: "proj-1", title: "Beach" } }; },
+    decorate(parts) {
+      parts.groupForm = el("form", { "data-mcp-form": "projects.group", "data-mcp-result": "local" });
+      parts.groupName = el("input", { type: "text", name: "name", "data-mcp-field": "", value: "East" });
+      parts.groupParent = el("input", {
+        type: "hidden",
+        name: "parent_id",
+        "data-mcp-field": "",
+        value: "$record.root_id"
+      });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupName);
+      parts.groupForm.appendChild(parts.groupParent);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.root.appendChild(parts.groupForm);
+    }
+  });
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].name, "projects.group");
+  assert.equal(widget.calls[0].arguments.name, "East");
+  assert.equal(widget.calls[0].arguments.parent_id, undefined);
+});
+
+test("a form still sends a resolved placeholder", async () => {
+  const widget = await startWidget({
+    actions: Object.assign({ group: "projects.group" }, ACTIONS),
+    onToolCall() { return { ok: true, data: { id: "proj-1", title: "Beach" } }; },
+    decorate(parts) {
+      parts.groupForm = el("form", { "data-mcp-form": "projects.group", "data-mcp-result": "local" });
+      parts.groupParent = el("input", {
+        type: "hidden",
+        name: "parent_id",
+        "data-mcp-field": "",
+        value: "$record.id"
+      });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupParent);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.root.appendChild(parts.groupForm);
+    }
+  });
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.calls[0].arguments.parent_id, "proj-1");
+});
+
+test("data-mcp-args with a missing path still refuses and does not send null", async () => {
+  const widget = await startWidget();
+  widget.parts.pin.setAttribute("data-mcp-args", JSON.stringify({ parent_id: "$record.root_id" }));
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+});
+
+test("an error with no status element is visible and escaped", async () => {
+  const widget = await startWidget({
+    onToolCall() {
+      return { isError: true, content: [{ type: "text", text: "<img src=x onerror=alert(1)>" }] };
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  const alerts = queryAll(widget.parts.root, "[data-mcp-call-error]");
+  assert.equal(alerts.length, 1);
+  const node = alerts[0];
+  assert.equal(node.getAttribute("role"), "alert");
+  assert.equal(node.classList.contains("mcp-ui-error"), true);
+  assert.equal(node.textContent, "<img src=x onerror=alert(1)>");
+  assert.equal(node.children.length, 0);
+  assert.equal(node.getAttribute("hidden"), null);
 });

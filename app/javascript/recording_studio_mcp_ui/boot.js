@@ -520,7 +520,9 @@
     }
   }
 
-  function resolveCallArgs(node, parsed) {
+  var ARG_SKIP = {};
+
+  function resolveCallArgs(node, parsed, omitMissing) {
     var missing = false;
     function walk(value) {
       if (typeof value === "string") {
@@ -531,11 +533,13 @@
         var source = spec.slice(0, dot) === "record" ? currentRecord() : currentItem(node);
         var found = source ? ownValue(source, spec.slice(dot + 1)) : undefined;
         if (found === undefined) {
+          if (omitMissing) return ARG_SKIP;
           missing = true;
           return null;
         }
         var copied = jsonCopy(found);
         if (copied === undefined) {
+          if (omitMissing) return ARG_SKIP;
           missing = true;
           return null;
         }
@@ -544,19 +548,28 @@
       if (Array.isArray(value)) {
         var items = [];
         var i;
-        for (i = 0; i < value.length; i++) items.push(walk(value[i]));
+        for (i = 0; i < value.length; i++) {
+          var item = walk(value[i]);
+          if (item === ARG_SKIP) continue;
+          items.push(item);
+        }
         return items;
       }
       if (value && typeof value === "object") {
         var out = Object.create(null);
         var keys = Object.keys(value);
         var j;
-        for (j = 0; j < keys.length; j++) out[keys[j]] = walk(value[keys[j]]);
+        for (j = 0; j < keys.length; j++) {
+          var next = walk(value[keys[j]]);
+          if (next === ARG_SKIP) continue;
+          out[keys[j]] = next;
+        }
         return out;
       }
       return value;
     }
     var resolved = walk(parsed);
+    if (resolved === ARG_SKIP) return omitMissing ? Object.create(null) : null;
     return missing ? null : resolved;
   }
 
@@ -647,8 +660,49 @@
     return nodes && nodes.length ? nodes[0] : null;
   }
 
-  function showCallError(message) {
-    var node = statusNode();
+  function callErrorNode() {
+    if (!document.querySelectorAll) return null;
+    var nodes = document.querySelectorAll("[data-mcp-call-error]");
+    return nodes && nodes.length ? nodes[0] : null;
+  }
+
+  function placeCallError(node, source) {
+    if (source && tagOf(source) === "FORM" && typeof source.appendChild === "function") {
+      source.appendChild(node);
+      return;
+    }
+    if (source && source.parentNode && typeof source.parentNode.insertBefore === "function") {
+      source.parentNode.insertBefore(node, source.nextSibling || null);
+      return;
+    }
+    var rootEl = document.getElementById && document.getElementById("mcp-ui-root");
+    if (rootEl && typeof rootEl.appendChild === "function") rootEl.appendChild(node);
+  }
+
+  function ensureCallError(source) {
+    var existing = callErrorNode();
+    if (existing) return existing;
+    if (typeof document.createElement !== "function") return null;
+    var node = document.createElement("p");
+    node.setAttribute("data-mcp-call-error", "");
+    node.setAttribute("role", "alert");
+    if (node.classList && typeof node.classList.add === "function") node.classList.add("mcp-ui-error");
+    else node.className = "mcp-ui-error";
+    placeCallError(node, source);
+    return node.parentNode ? node : null;
+  }
+
+  function hideCallError(node) {
+    if (!node) return;
+    if (node.dataset) node.dataset.kind = "";
+    if (node.removeAttribute) node.removeAttribute("data-kind");
+    node.textContent = "";
+    node.hidden = true;
+    if (node.setAttribute) node.setAttribute("hidden", "hidden");
+  }
+
+  function showCallError(message, source) {
+    var node = statusNode() || ensureCallError(source);
     if (!node) return;
     if (node.dataset) node.dataset.kind = "error";
     node.setAttribute("data-kind", "error");
@@ -659,12 +713,8 @@
 
   function clearCallError() {
     var node = statusNode();
-    if (!node || node.getAttribute("data-kind") !== "error") return;
-    if (node.dataset) node.dataset.kind = "";
-    node.removeAttribute("data-kind");
-    node.textContent = "";
-    node.hidden = true;
-    if (node.setAttribute) node.setAttribute("hidden", "hidden");
+    if (node && node.getAttribute("data-kind") === "error") hideCallError(node);
+    hideCallError(callErrorNode());
   }
 
   function errorText(error) {
@@ -879,9 +929,9 @@
     if (!target.ok) return;
     var refresh = refreshTokens(form);
     if (!refresh.ok) return;
-    var resolved = resolveCallArgs(form, root.McpEditorController.collect(form));
+    var resolved = resolveCallArgs(form, root.McpEditorController.collect(form), true);
     if (resolved == null) {
-      showCallError(callMessage("missing_field", "That field is missing."));
+      showCallError(callMessage("missing_field", "That field is missing."), form);
       return;
     }
     form.setAttribute("data-mcp-form-busy", "true");
@@ -893,7 +943,7 @@
       if (mode !== "replace") paintResult(mode, payload);
       refreshLoads(refresh.tokens);
     }).catch(function (error) {
-      showCallError(errorText(error));
+      showCallError(errorText(error), form);
     }).then(function () {
       form.removeAttribute("data-mcp-form-busy");
       setFormBusy(form, false);
@@ -910,12 +960,12 @@
     if (mode === "local") return { ok: true, node: null };
     if (mode === "replace") return { ok: true, node: node };
     if (!regionToken(mode)) {
-      showCallError(callMessage("bad_target", "That result target is not valid."));
+      showCallError(callMessage("bad_target", "That result target is not valid."), node);
       return { ok: false };
     }
     var region = regionNamed(mode);
     if (!region) {
-      showCallError(callMessage("missing_spot", "That spot is missing."));
+      showCallError(callMessage("missing_spot", "That spot is missing."), node);
       return { ok: false };
     }
     return { ok: true, node: region };
@@ -934,7 +984,7 @@
     if (args == null) return;
     var resolved = resolveCallArgs(button, args);
     if (resolved == null) {
-      showCallError(callMessage("missing_field", "That field is missing."));
+      showCallError(callMessage("missing_field", "That field is missing."), button);
       return;
     }
     var priorPressed = button.getAttribute("data-mcp-pressed");
@@ -957,7 +1007,7 @@
     }).catch(function (error) {
       restorePressed(button, priorPressed, priorAria);
       syncPressedAny();
-      showCallError(errorText(error));
+      showCallError(errorText(error), button);
     }).then(function () {
       button.removeAttribute("data-mcp-call-busy");
       setControlDisabled(button, false);
@@ -974,7 +1024,7 @@
     if (args == null) return;
     var resolved = resolveCallArgs(node, args);
     if (resolved == null) {
-      showCallError(callMessage("missing_field", "That field is missing."));
+      showCallError(callMessage("missing_field", "That field is missing."), node);
       node._mcpLoadMissed = true;
       return;
     }
@@ -987,7 +1037,7 @@
       if (pressed === true || pressed === false) applyPressed(node, pressed);
       syncPressedAny();
     }).catch(function (error) {
-      showCallError(errorText(error));
+      showCallError(errorText(error), node);
     });
   }
 

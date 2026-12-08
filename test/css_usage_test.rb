@@ -104,6 +104,7 @@ class CssUsageTest < Minitest::Test
       [data-kind] { color: blue; }
       [data-mcp-display-mode] { display: block; }
       [data-mcp-call] { cursor: pointer; }
+      [data-mcp-call-error] { color: red; }
       [data-mcp-form] { display: block; }
       [data-mcp-pressed] { box-shadow: none; }
       [aria-pressed] { cursor: pointer; }
@@ -117,6 +118,7 @@ class CssUsageTest < Minitest::Test
       .mcp-display-mode-fullscreen { min-height: 2px; }
       .is-saving { opacity: 0.5; }
       .is-dirty { outline: 1px solid red; }
+      .mcp-ui-error { color: red; }
       .is-open { display: block; }
       [data-state] { color: green; }
       a { color: inherit; }
@@ -139,6 +141,7 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[data-kind]"
     assert_includes filtered, "[data-mcp-display-mode]"
     assert_includes filtered, "[data-mcp-call]"
+    assert_includes filtered, "[data-mcp-call-error]"
     assert_includes filtered, "[data-mcp-form]"
     assert_includes filtered, "[data-mcp-pressed]"
     assert_includes filtered, "[aria-pressed]"
@@ -152,6 +155,7 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, ".mcp-display-mode-fullscreen"
     assert_includes filtered, ".is-saving"
     assert_includes filtered, ".is-dirty"
+    assert_includes filtered, ".mcp-ui-error"
     refute_includes filtered, ".is-open"
     refute_includes filtered, "[data-state]"
     assert_includes filtered, "a {"
