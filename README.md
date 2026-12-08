@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.3"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.4"
 ```
 
 ```bash
@@ -191,7 +191,7 @@ On `data-mcp-args`, a missing path does not call and does not send null. On a fo
 
 When the path is missing on `data-mcp-args`, or the tool call fails, `[data-mcp-status]` shows the error when that node exists. If it does not, boot writes a `role="alert"` `.mcp-ui-error` message next to the form or control. The text is assigned with `textContent`. A failed call restores the previous pressed attributes. The open record stays in place for `local` and for a named region.
 
-A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle.
+A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle. A list membership row uses `data-mcp-pressed-path="contains"` so each `list_lists` item and each `add_to_list` / `remove_from_list` result that includes a boolean `contains` sets pressed state. Use `data-mcp-call-pressed` for the remove tool. A result with no boolean `contains` leaves the current pressed attributes. Those action payloads still do not replace the open record.
 
 `$item` works on every list template. `data-mcp-item-id` and expand-to-show stay on root `records` cards only.
 
@@ -265,7 +265,7 @@ A nested `<template data-mcp-list-field>` lives inside the row. Inner bindings r
 
 A list tool result `{ records: [ … ] }` paints one card per record only when the widget opts in. Put `<template data-mcp-list-field="records">` around the card, or put `data-mcp-list-field="records"` on the root child. A payload with a `records` key and no such mark still binds the packaged card as a single record.
 
-Empty `records` shows a host `[data-mcp-list-empty]` node when one exists, or “Nothing here yet.” Hidden empty copy matches `[data-mcp-list-empty][hidden]`. 3 or more items become a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking (`flex-basis: min(260px, 80%)`), including on desktop. 2 items are a short row. 1 item is a single card. Nested lists such as credits stay ordinary lists. A hidden records template matches `[data-mcp-list-field="records"][hidden]`.
+Empty `records` shows a host `[data-mcp-list-empty]` node when one exists, or “Nothing here yet.” Hidden empty copy matches `[data-mcp-list-empty][hidden]`. Boot sets `data-mcp-list-layout` only when that template's parent holds the template, the generated `[data-mcp-list-item]` rows, and `[data-mcp-list-empty]` copy. 3 or more items in that dedicated host become a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking (`flex-basis: min(260px, 80%)`), including on desktop. 2 items are a short row. 1 item is a single card. A parent that also holds a divider, form, or other controls is left stacked, so a picker menu does not lay out sideways. Nested lists such as credits stay ordinary lists. A hidden records template matches `[data-mcp-list-field="records"][hidden]`.
 
 The carousel rules in `widget.css` are a stopgap. Hosts with an explicit records template should wrap it in FlatPack::OverflowRow (v0.2.13). Gap uses `--overflow-row-gap` when present, otherwise `--mcp-ui-gap`.
 

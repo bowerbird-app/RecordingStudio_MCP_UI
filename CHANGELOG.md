@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.4] - 2026-12-08
+
+### Fixed
+- Automatic `data-mcp-list-layout` is set only when the records template's parent holds that template, `[data-mcp-list-item]` rows, and `[data-mcp-list-empty]` copy. A mixed parent (a menu with a divider or create form) stays stacked. A dedicated collection host still gets `empty` / `single` / `row` / `carousel`.
+- A list row with `data-mcp-pressed-path="contains"` takes its pressed state from that boolean on each `list_lists` item and on an `add_to_list` / `remove_from_list` result. A missing `contains` leaves the current pressed attributes, so the next click still sends `data-mcp-call` or `data-mcp-call-pressed` as they were. Those results still do not replace the open record.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Existing dedicated records carousels are unchanged.
+- Put the records template, rows, and empty copy in their own element if you want the horizontal layout. Leave them in a menu with other controls to stack.
+- Membership toggles use the existing pressed contract: `data-mcp-pressed-path="contains"` and `data-mcp-call-pressed` for the remove action. Mark the result `local` or a region so 0.13.1 does not treat it as the open record.
+
 ## [0.13.3] - 2026-12-08
 
 ### Fixed
@@ -332,7 +343,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.3...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.4...HEAD
+[0.13.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.0...v0.13.1
