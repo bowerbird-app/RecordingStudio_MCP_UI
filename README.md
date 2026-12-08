@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.2"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.3"
 ```
 
 ```bash
@@ -182,8 +182,8 @@ A click on `[data-mcp-link]` still opens the link and does not call a tool. A cl
 | `data-mcp-args-pressed` | JSON object | Used instead of `data-mcp-args` only when the control is pressed and this attribute is present. Same JSON rules and the same `$record` / `$item` replacement. |
 | `data-mcp-refresh` | Region tokens separated by spaces | After a successful button or form call, boot re-runs each `data-mcp-load` whose element or region matches a token. An invalid token does not call. An error does not refresh. The load does not replace the open record. |
 | `data-mcp-pressed-any` | Region token | Sets this control's `data-mcp-pressed` and `aria-pressed` when any pressed control in that region is pressed. Boot recomputes after a load, a toggle, a rollback, and a refresh. |
-| `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. |
-| `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. Text and sanitized HTML binders inside it read that result. |
+| `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. List templates, empty copy, and forms for that paint are found inside this node first, then anywhere in the document that shares its `data-mcp-region` name. |
+| `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. Text and sanitized HTML binders inside it read that result. A list template, `[data-mcp-list-empty]` node, or `[data-mcp-form]` outside the load node matches when it has this name, or sits inside an element that does. Boot re-queries the name at paint time. |
 
 `$record` is the current widget data from `mcpUI.data()`, including data that arrived after the HTML was rendered. `$item` is the current row from a `<template data-mcp-list-field>`. The path is one or more segments separated by dots. A segment starts with a letter or `_` and then uses letters, digits, or `_`. The whole string must be the reference. `$record.id` resolves. `id=$record.id`, `$record`, and `$record.id ` stay literal.
 
@@ -199,7 +199,7 @@ A later record update does not clear a region painted by `data-mcp-load` or `dat
 <p data-mcp-text="title"></p>
 <p data-mcp-region="stamp" data-mcp-text="stamp_label">Not stamped yet</p>
 <button type="button" data-mcp-call="catalog.stamp" data-mcp-args='{"parent_id":"$record.id"}' data-mcp-result="stamp" data-mcp-pressed-path="stamped">Stamp it</button>
-<ul data-mcp-load="catalog.choices" data-mcp-args='{"parent_id":"$record.id"}'>
+<ul data-mcp-load="catalog.choices" data-mcp-region="choices" data-mcp-args='{"parent_id":"$record.id"}'>
   <template data-mcp-list-field="items">
     <li>
       <span data-mcp-text="name"></span>
@@ -236,6 +236,8 @@ Package the widget with empty `data` and an empty `src`. The tool result fills t
 ### Repeat a list template
 
 Put the row markup in a `<template data-mcp-list-field="credits">`. Each array item becomes one clone after the template. Bindings inside the clone (`data-mcp-text`, `data-mcp-src-field`, `data-mcp-alt-field`, `data-mcp-link-field`, `data-mcp-html-field`, nested `data-mcp-list-field`) read that item, including dotted paths. Text is assigned with `textContent`. Images use the https-only rule. Missing, empty, and non-array values leave no copies. A later data update replaces the generated copies. A multi-root `<template>` renders nothing. Arrays of plain strings give empty clones.
+
+A `data-mcp-load` result still paints templates inside that node first. If the host moves the menu (or the template, empty copy, or create form) elsewhere in the widget document, give those parts the same `data-mcp-region` name as the load node, or wrap them in an element that has it. Boot looks them up by that name on every paint, so a menu that appears after the first load still updates on the next refresh or named result. A different region name never receives that result.
 
 A nested `<template data-mcp-list-field>` lives inside the row. Inner bindings resolve relative to the current item. They do not read or overwrite the outer record. Nesting can be any depth. Top-level templates still bind from the widget root.
 

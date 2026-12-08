@@ -1990,3 +1990,238 @@ test("row stars and a pressed-any parent follow load, toggle, rollback, and refr
   assert.equal(ctx.mcpUI.data().title, "Beach");
   assert.equal(title.textContent, "Beach");
 });
+
+function recordsRowTemplate() {
+  const template = createElement("template");
+  template.setAttribute("data-mcp-list-field", "records");
+  const row = createElement("li");
+  row.appendChild(textNode("name", ""));
+  const add = createElement("button");
+  add.setAttribute("type", "button");
+  add.setAttribute("data-mcp-call", "add_to_list");
+  add.setAttribute("data-mcp-args", JSON.stringify({ list_id: "$item.id" }));
+  add.setAttribute("data-mcp-result", "local");
+  add.setAttribute("data-mcp-refresh", "lists");
+  row.appendChild(add);
+  template.content.appendChild(row);
+  return template;
+}
+
+function listMenu(regionName) {
+  const menu = createElement("div");
+  menu.setAttribute("data-mcp-region", regionName);
+  const template = recordsRowTemplate();
+  const empty = createElement("p");
+  empty.setAttribute("data-mcp-list-empty", "");
+  empty.textContent = "None yet";
+  const form = createElement("form");
+  form.setAttribute("data-mcp-form", "create_list");
+  form.setAttribute("data-mcp-result", "lists");
+  const hint = textNode("hint", "before");
+  const create = createElement("button");
+  create.setAttribute("type", "button");
+  create.setAttribute("data-mcp-call", "create_list");
+  create.setAttribute("data-mcp-args", "{}");
+  create.setAttribute("data-mcp-result", "lists");
+  form.appendChild(hint);
+  form.appendChild(create);
+  menu.appendChild(template);
+  menu.appendChild(empty);
+  menu.appendChild(form);
+  return { menu, template, empty, form, hint, create };
+}
+
+test("a list template on body still paints after load and after create_list or add_to_list", async () => {
+  const picker = createElement("div");
+  picker.setAttribute("data-mcp-load", "list_lists");
+  picker.setAttribute("data-mcp-region", "lists");
+  picker.setAttribute("data-mcp-args", "{}");
+  const parts = listMenu("lists");
+  const title = textNode("title", "Beach");
+  let lists = [{ id: "one", name: "Saved" }];
+  const calls = [];
+  const listeners = {};
+  const windowLike = bindingWindow(
+    {
+      widgetId: "projects.preview",
+      actions: {
+        list_lists: "list_lists",
+        create_list: "create_list",
+        add_to_list: "add_to_list"
+      },
+      data: { id: "proj-1", title: "Beach" }
+    },
+    [title, picker],
+    { listeners }
+  );
+  windowLike.document.body.appendChild(parts.menu);
+  attachMockHost(windowLike, {
+    onToolCall(params) {
+      calls.push(params);
+      if (params.name === "list_lists") {
+        return { ok: true, data: { title: "Gone", records: lists.map((item) => ({ id: item.id, name: item.name })) } };
+      }
+      if (params.name === "create_list") {
+        return {
+          ok: true,
+          data: {
+            hint: "named",
+            records: [
+              { id: "one", name: "Saved" },
+              { id: "two", name: "New" }
+            ]
+          }
+        };
+      }
+      if (params.name === "add_to_list") {
+        lists = [{ id: "one", name: "Saved" }, { id: "two", name: "New" }, { id: "three", name: "Added" }];
+        return { ok: true, data: { ok: true, list_id: params.arguments.list_id } };
+      }
+      return { ok: true, data: {} };
+    }
+  });
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+  await flush();
+
+  assert.equal(calls[0].name, "list_lists");
+  assert.equal(listItems(picker).length, 0);
+  assert.equal(listItems(parts.menu).length, 1);
+  assert.equal(listItems(parts.menu)[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Saved");
+  assert.equal(parts.empty.getAttribute("hidden"), "");
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+
+  dispatchClick(listeners, parts.create);
+  await flush();
+  await flush();
+  assert.equal(calls[1].name, "create_list");
+  assert.equal(listItems(parts.menu).length, 2);
+  assert.equal(listItems(parts.menu)[1].querySelectorAll("[data-mcp-text]")[0].textContent, "New");
+  assert.equal(parts.hint.textContent, "named");
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+
+  dispatchClick(listeners, listItems(parts.menu)[0].querySelectorAll("[data-mcp-call]")[0]);
+  await flush();
+  await flush();
+  assert.equal(calls.some((call) => call.name === "add_to_list"), true);
+  assert.equal(listItems(parts.menu).length, 3);
+  assert.equal(listItems(parts.menu)[2].querySelectorAll("[data-mcp-text]")[0].textContent, "Added");
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+});
+
+test("a menu moved after the first render still paints on the next result", async () => {
+  const picker = createElement("div");
+  picker.setAttribute("data-mcp-load", "list_lists");
+  picker.setAttribute("data-mcp-region", "lists");
+  picker.setAttribute("data-mcp-args", "{}");
+  const parts = listMenu("lists");
+  picker.appendChild(parts.menu);
+  const title = textNode("title", "Beach");
+  const calls = [];
+  const listeners = {};
+  let lists = [{ id: "one", name: "Saved" }];
+  const windowLike = bindingWindow(
+    {
+      widgetId: "projects.preview",
+      actions: { list_lists: "list_lists", create_list: "create_list" },
+      data: { id: "proj-1", title: "Beach" }
+    },
+    [title, picker],
+    { listeners }
+  );
+  attachMockHost(windowLike, {
+    onToolCall(params) {
+      calls.push(params);
+      if (params.name === "list_lists") {
+        return { ok: true, data: { records: lists.map((item) => ({ id: item.id, name: item.name })) } };
+      }
+      return {
+        ok: true,
+        data: { records: [{ id: "one", name: "Saved" }, { id: "two", name: "Moved" }] }
+      };
+    }
+  });
+  loadEngine(windowLike, { sdk: true });
+  await flush();
+  await flush();
+  assert.equal(listItems(parts.menu).length, 1);
+  windowLike.document.body.appendChild(parts.menu);
+  assert.equal(listItems(picker).length, 0);
+  assert.equal(listItems(parts.menu).length, 1);
+  dispatchClick(listeners, parts.create);
+  await flush();
+  await flush();
+  assert.equal(calls[1].name, "create_list");
+  assert.equal(listItems(picker).length, 0);
+  assert.equal(listItems(parts.menu).length, 2);
+  assert.equal(listItems(parts.menu)[1].querySelectorAll("[data-mcp-text]")[0].textContent, "Moved");
+});
+
+test("two named regions never cross-bind list templates", async () => {
+  const listsPicker = createElement("div");
+  listsPicker.setAttribute("data-mcp-load", "list_lists");
+  listsPicker.setAttribute("data-mcp-region", "lists");
+  listsPicker.setAttribute("data-mcp-args", "{}");
+  const otherPicker = createElement("div");
+  otherPicker.setAttribute("data-mcp-load", "other_lists");
+  otherPicker.setAttribute("data-mcp-region", "other");
+  otherPicker.setAttribute("data-mcp-args", "{}");
+  const lists = listMenu("lists");
+  const other = listMenu("other");
+  const windowLike = bindingWindow(
+    {
+      widgetId: "projects.preview",
+      actions: { list_lists: "list_lists", other_lists: "other_lists" },
+      data: { id: "proj-1", title: "Beach" }
+    },
+    [listsPicker, otherPicker]
+  );
+  windowLike.document.body.appendChild(lists.menu);
+  windowLike.document.body.appendChild(other.menu);
+  attachMockHost(windowLike, {
+    onToolCall(params) {
+      if (params.name === "list_lists") {
+        return { ok: true, data: { records: [{ id: "one", name: "Lists" }] } };
+      }
+      return { ok: true, data: { records: [{ id: "two", name: "Other" }] } };
+    }
+  });
+  loadEngine(windowLike, { sdk: true });
+  await flush();
+  await flush();
+  assert.equal(listItems(lists.menu).length, 1);
+  assert.equal(listItems(lists.menu)[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Lists");
+  assert.equal(listItems(other.menu).length, 1);
+  assert.equal(listItems(other.menu)[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Other");
+});
+
+test("a load still paints a records template inside the load node", async () => {
+  const region = createElement("ul");
+  region.setAttribute("data-mcp-load", "list_lists");
+  region.setAttribute("data-mcp-region", "lists");
+  region.setAttribute("data-mcp-args", "{}");
+  const template = recordsRowTemplate();
+  region.appendChild(template);
+  const decoy = listMenu("other");
+  const windowLike = bindingWindow(
+    {
+      widgetId: "projects.preview",
+      actions: { list_lists: "list_lists" },
+      data: { id: "proj-1", title: "Beach" }
+    },
+    [region]
+  );
+  windowLike.document.body.appendChild(decoy.menu);
+  attachMockHost(windowLike, {
+    onToolCall() {
+      return { ok: true, data: { records: [{ id: "one", name: "Inside" }] } };
+    }
+  });
+  loadEngine(windowLike, { sdk: true });
+  await flush();
+  await flush();
+  assert.equal(listItems(region).length, 1);
+  assert.equal(listItems(region)[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Inside");
+  assert.equal(listItems(decoy.menu).length, 0);
+});
+

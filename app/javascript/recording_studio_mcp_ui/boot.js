@@ -225,7 +225,7 @@
     });
   }
 
-  function bindSubtree(scope, data) {
+  function bindSubtree(scope, data, options) {
     bindLists(scope, data);
     bindText(scope, data);
     bindLinks(scope, data);
@@ -233,6 +233,55 @@
     bindAlt(scope, data);
     bindHtml(scope, data);
     bindPressed(scope, data);
+    if ((!options || !options.local) && !inListItem(scope)) bindRemoteRegion(scope, data);
+  }
+
+  function regionNameOf(node) {
+    if (!node || !node.getAttribute) return "";
+    return String(node.getAttribute("data-mcp-region") || "").trim();
+  }
+
+  function partBelongsToRegion(node, name) {
+    if (!node || !name) return false;
+    if (regionNameOf(node) === name) return true;
+    if (typeof node.closest !== "function") return false;
+    var host = node.closest("[data-mcp-region]");
+    return !!(host && regionNameOf(host) === name);
+  }
+
+  function coveredBy(seen, node) {
+    if (!node) return true;
+    var i;
+    for (i = 0; i < seen.length; i++) {
+      if (seen[i] === node) return true;
+      if (seen[i] && typeof seen[i].contains === "function" && seen[i].contains(node)) return true;
+    }
+    return false;
+  }
+
+  function bindRemoteRegion(scope, data) {
+    var name = regionNameOf(scope);
+    if (!name || !regionToken(name)) return;
+    var seen = [scope];
+    function take(node) {
+      if (!node || node === scope || coveredBy(seen, node)) return;
+      if (typeof scope.contains === "function" && scope.contains(node)) return;
+      if (!partBelongsToRegion(node, name)) return;
+      seen.push(node);
+      if (node.getAttribute && node.getAttribute("data-mcp-list-field") != null) {
+        try {
+          bindList(node, data);
+        } catch (error) {
+          return;
+        }
+      }
+      if (tagOf(node) === "TEMPLATE") return;
+      bindSubtree(node, data, { local: true });
+    }
+    eachMarked("data-mcp-region", take);
+    eachMarked("data-mcp-list-field", take);
+    eachMarked("data-mcp-list-empty", take);
+    eachMarked("data-mcp-form", take);
   }
 
   function clearGenerated(template) {
@@ -347,20 +396,36 @@
     });
   }
 
-  function clearEmpty(parent) {
+  function emptyNodesFor(template, parent) {
+    var nodes = emptyNodesOf(parent);
+    var name = regionNameOf(template);
+    if (!name && template && typeof template.closest === "function") {
+      name = regionNameOf(template.closest("[data-mcp-region]"));
+    }
+    if (!name || !regionToken(name) || !document.querySelectorAll) return nodes;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-mcp-list-empty]"), function (node) {
+      if (nodes.indexOf(node) !== -1) return;
+      if (!partBelongsToRegion(node, name)) return;
+      nodes.push(node);
+    });
+    return nodes;
+  }
+
+  function clearEmpty(template, parent) {
     if (!parent) return;
-    emptyNodesOf(parent).forEach(function (node) {
-      if (node._mcpGeneratedEmpty && typeof parent.removeChild === "function") {
-        parent.removeChild(node);
+    emptyNodesFor(template, parent).forEach(function (node) {
+      var host = node.parentNode || parent;
+      if (node._mcpGeneratedEmpty && host && typeof host.removeChild === "function") {
+        host.removeChild(node);
         return;
       }
       setHidden(node, true);
     });
   }
 
-  function paintEmpty(parent) {
+  function paintEmpty(template, parent) {
     if (!parent) return;
-    var host = emptyNodesOf(parent).filter(function (node) {
+    var host = emptyNodesFor(template, parent).filter(function (node) {
       return !node._mcpGeneratedEmpty;
     })[0];
     if (host) {
@@ -389,7 +454,7 @@
     if (!parent) return;
     var records = isRecordsCollection(template);
     clearGenerated(template);
-    if (records) clearEmpty(parent);
+    if (records) clearEmpty(template, parent);
     var items = ownValue(data, collectionField(template));
     if (!Array.isArray(items)) {
       if (records) {
@@ -402,7 +467,7 @@
     var count = appendClones(template, parent, items, records);
     if (records) {
       layoutCollection(parent, count);
-      if (count === 0) paintEmpty(parent);
+      if (count === 0) paintEmpty(template, parent);
     }
   }
 
