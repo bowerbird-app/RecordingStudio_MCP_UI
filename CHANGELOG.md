@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `data-mcp-form` on a button requests `fullscreen`, then shows the `form` with the same `data-mcp-form` value. If the host does not list `fullscreen`, the form still opens inline. A click on the submit control, Enter in a field, or the form `submit` event sends `[data-mcp-field]` values through `mcpUI.callTool`. The click still sends when the frame sandbox blocks native form submission. Submit controls are disabled while that call is in flight.
 - `mcpUI.callTool(name, payload)`. Alias lookup wins when the same string is both an alias and another action's tool name. `mcpUI.execute` still accepts aliases only.
 
+### Security
+- Development and dummy lockfiles: `rack` 3.2.8 → 3.2.9 (CVE-2026-142590, CVE-2026-142594, GHSA-58mf-c3jj-277p) and `websocket-driver` 0.9.1 → 0.9.2 (CVE-2026-144293, CVE-2026-144294).
+
 ### Upgrade notes
 - No register, package, CSP, or auth change. Existing widgets are unchanged until they add the attributes above. Put every tool the widget may call in `actions`. A tool that exists only inside the access grant, and is not in that map, cannot be invoked from `data-mcp-call` or `data-mcp-form`. `aria-pressed`, `data-mcp-call`, `data-mcp-form`, and `data-mcp-pressed` are seeded runtime attributes, so host CSS for them survives the trim.
 - Read `pressed` from the tool result. Use `structuredContent` when it is an object, otherwise the result. If that object has an own `data` object and `data.pressed` is a boolean, use it. Otherwise use an own boolean `pressed` on the outer object. Strings are not accepted. Tool-result text still goes through `textContent` or `data-mcp-html-field`.
