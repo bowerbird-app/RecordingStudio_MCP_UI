@@ -118,7 +118,13 @@ class PackagedIframeTest < Minitest::Test
   end
 
   def dump_dom(chrome, dir, path)
-    profile = File.join(dir, "chrome-profile")
+    dump_dom_once(chrome, dir, path, "chrome-profile")
+  rescue Timeout::Error
+    dump_dom_once(chrome, dir, path, "chrome-profile-retry")
+  end
+
+  def dump_dom_once(chrome, dir, path, profile_name)
+    profile = File.join(dir, profile_name)
     command = [
       chrome,
       "--headless=new",
@@ -126,6 +132,9 @@ class PackagedIframeTest < Minitest::Test
       "--disable-gpu",
       "--disable-dev-shm-usage",
       "--user-data-dir=#{profile}",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
       "--virtual-time-budget=5000",
       "--dump-dom",
       "file://#{path}"
