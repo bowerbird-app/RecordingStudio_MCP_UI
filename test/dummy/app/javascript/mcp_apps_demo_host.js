@@ -50,6 +50,11 @@
 
   var project = projectSnapshot();
   var pinned = project.pressed === true;
+  var groups = [
+    { id: "north", name: "North", starred: false },
+    { id: "south", name: "South", starred: false }
+  ];
+  var groupSerial = 2;
   var choices = [
     { id: "sunrise", name: "Sunrise", selected: true },
     { id: "harbor", name: "Harbor", selected: false },
@@ -158,6 +163,62 @@
               })
             }
           }
+        });
+        return;
+      }
+      if (name === "projects.groups") {
+        if (!sameProject(args)) {
+          toolError(event.source, message.id, "That project is missing.");
+          return;
+        }
+        reply(event.source, message.id, {
+          content: [],
+          structuredContent: {
+            ok: true,
+            data: {
+              items: groups.map(function (item) {
+                return { id: item.id, name: item.name, starred: item.starred === true };
+              })
+            }
+          }
+        });
+        return;
+      }
+      if (name === "projects.star" || name === "projects.unstar") {
+        if (!sameProject(args)) {
+          toolError(event.source, message.id, "That project is missing.");
+          return;
+        }
+        var group = null;
+        groups.forEach(function (item) {
+          if (item.id === args.group_id) group = item;
+        });
+        if (!group) {
+          toolError(event.source, message.id, "That group is missing.");
+          return;
+        }
+        group.starred = name === "projects.star";
+        reply(event.source, message.id, {
+          content: [],
+          structuredContent: { ok: true, data: { starred: group.starred } }
+        });
+        return;
+      }
+      if (name === "projects.group") {
+        if (!sameProject(args)) {
+          toolError(event.source, message.id, "That project is missing.");
+          return;
+        }
+        var label = args.name == null ? "" : String(args.name).trim();
+        if (!label) {
+          toolError(event.source, message.id, "Name the group first.");
+          return;
+        }
+        groupSerial += 1;
+        groups.push({ id: "group-" + groupSerial, name: label, starred: false });
+        reply(event.source, message.id, {
+          content: [],
+          structuredContent: { ok: true, data: { name: label } }
         });
         return;
       }

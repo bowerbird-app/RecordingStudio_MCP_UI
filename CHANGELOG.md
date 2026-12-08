@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-08
+
+### Added
+- `data-mcp-pressed-show="on"` or `"off"` on a child of a toggle. Packaged CSS shows `on` when `data-mcp-pressed` or `aria-pressed` is `true`, and shows `off` otherwise. One non-call wrapper is allowed, so a button trailing slot works. The script does not rewrite the slots.
+- `data-mcp-pressed-class` adds those classes while the control is pressed and removes them otherwise. A token starts with a letter or `_` and then uses letters, digits, `_`, or `-`. Other tokens are ignored.
+- A pressed Flatpack button uses the selected surface colors. The inset ring remains.
+- `data-mcp-call-pressed` calls that registered tool when the control is already pressed. `data-mcp-call` is used when it is not. `data-mcp-args-pressed`, when present, replaces `data-mcp-args` for that pressed click. The actions map, the result pressed state, and error rollback stay the same.
+- A form submit resolves a whole-string `$record.<path>` or `$item.<path>` in a `[data-mcp-field]` value the same way a button resolves `data-mcp-args`. A missing path does not submit. `data-mcp-result` on the form means the same thing as on a button.
+- `data-mcp-refresh` lists region tokens. After a successful button or form call, boot re-runs each `data-mcp-load` whose element or region matches. An invalid token does not call. An error does not refresh. The load does not replace the open record.
+- `data-mcp-pressed-any` sets that control's pressed attributes when any pressed control in the named region is pressed. Boot recomputes after a load, a toggle, a rollback, and a refresh.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Every tool the widget calls still has to be in `actions`.
+- Existing widgets keep the 0.12.0 call behavior until they add the attributes above.
+- A Flatpack button that is already pressed picks up the selected surface fill.
+- A form field whose entire value is `$record.id` or `$item.id` is now resolved. Any other string is sent unchanged.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added
@@ -286,7 +303,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.9.0...v0.10.0

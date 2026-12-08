@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.12.0"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.0"
 ```
 
 ```bash
@@ -149,7 +149,7 @@ A name outside the widget `actions` map does not call. That includes a tool that
 
 The control is disabled while the call is in flight. A second click does not send a second call.
 
-`data-mcp-pressed` and `aria-pressed` are the toggle state. Boot writes them from the result. It does not change them on click.
+`data-mcp-pressed` and `aria-pressed` are the toggle state. Boot writes them from the result. It does not change them on click. A child with `data-mcp-pressed-show="on"` or `"off"` is shown from those attributes by the packaged CSS. `data-mcp-pressed-class` adds its classes while the control is pressed and removes them otherwise.
 
 Read `pressed` as a boolean:
 
@@ -176,6 +176,12 @@ A click on `[data-mcp-link]` still opens the link and does not call a tool. A cl
 | `data-mcp-result` | `local` | The result does not replace the open record. Pressed state updates on the triggering control only. |
 | `data-mcp-result` | Region token | The result does not replace the open record. Boot paints the element whose `data-mcp-region` equals that token. The token is one letter, then letters, digits, `_`, or `-`. `local` is reserved. |
 | `data-mcp-pressed-path` | Dotted field path | A real boolean at that path sets `data-mcp-pressed` and `aria-pressed`. Strings and numbers do not. When this attribute is set, `pressed` is not read. On a row, the same path sets the initial pressed state from the item. |
+| `data-mcp-pressed-show` | `on` or `off` | A child of the control, or one wrapper that is not itself a call. `on` is shown when `data-mcp-pressed` or `aria-pressed` is `true`. `off` is shown otherwise. CSS does this. The script does not rewrite the slots. |
+| `data-mcp-pressed-class` | Class tokens | Added while the control is pressed and removed otherwise. A token starts with a letter or `_`, then uses letters, digits, `_`, or `-`. Any other token is ignored. |
+| `data-mcp-call-pressed` | Alias or registered tool name | When the control is already pressed, the click calls this tool instead of `data-mcp-call`. The actions map still has to contain it. An error restores the previous pressed attributes. |
+| `data-mcp-args-pressed` | JSON object | Used instead of `data-mcp-args` only when the control is pressed and this attribute is present. Same JSON rules and the same `$record` / `$item` replacement. |
+| `data-mcp-refresh` | Region tokens separated by spaces | After a successful button or form call, boot re-runs each `data-mcp-load` whose element or region matches a token. An invalid token does not call. An error does not refresh. The load does not replace the open record. |
+| `data-mcp-pressed-any` | Region token | Sets this control's `data-mcp-pressed` and `aria-pressed` when any pressed control in that region is pressed. Boot recomputes after a load, a toggle, a rollback, and a refresh. |
 | `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. |
 | `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. Text and sanitized HTML binders inside it read that result. |
 
@@ -216,6 +222,8 @@ If the host does not list `fullscreen` in `availableDisplayModes`, the mode stay
 `data-mcp-form` on the `<form>` is the tool name or alias. A click on the submit control, Enter in a field, or the form `submit` event calls `mcpUI.callTool` with the `[data-mcp-field]` values. Reading those fields is the editor `collect` path: plain names, bracket names, checkboxes, and `data-mcp-type`. The click path still sends when the frame sandbox blocks native form submission. The form does not navigate. Submit controls are disabled while the call is in flight. A second submit does not send a second call.
 
 The same `actions` gate applies. An unknown tool does not call.
+
+A `[data-mcp-field]` value that is exactly `$record.<path>` or `$item.<path>` is replaced when the form is sent, the same way `data-mcp-args` is. Any other string stays as written. A missing path does not submit and shows the call error. `data-mcp-result` on the form means the same thing as on a button. Omit it to replace the open record. `local` keeps the record. A region token paints that region and keeps the record.
 
 ### Fill an image from data
 
@@ -344,6 +352,8 @@ Hidden FlatPack inputs such as `id` and `_destroy` are collected only when they 
 A repeatable row opts in with `data-mcp-row` on the element that should move as a unit. `tr` and `li` are ordinary markup. Put `data-mcp-restore-order` on the editor (`data-controller="mcp-editor"`) when a data refresh should move those rows back to the order from connect, then write values by that position. Without the attribute, rows stay where they are and values bind in the current DOM order.
 
 ### Widget CSS tokens
+
+A pressed Flatpack button (`.fp-button` with `data-mcp-pressed="true"` or `aria-pressed="true"`) uses the selected surface colors. The inset ring stays.
 
 The packaged page (`html` / `body`) is transparent so the host shows through. A bare widget paints `--mcp-ui-surface` on `#mcp-ui-root` and on `.mcp-ui-card` / `.mcp-ui-form`. `#mcp-ui-root` is transparent only when a Flatpack card (`--card-background-color`) is its only child, so headers and actions beside a card stay on the light surface. Nested `.mcp-ui-card` / `.mcp-ui-form` inside that card are transparent so the card colour shows through. Widget CSS paints those Flatpack card classes from `--card-background-color` even when the host has not inlined Tailwind. Inputs keep a readable `--mcp-ui-surface` fill. A component that sets its own background still wins on that element.
 

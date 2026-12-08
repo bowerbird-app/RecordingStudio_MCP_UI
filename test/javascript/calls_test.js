@@ -786,3 +786,242 @@ test("an unregistered load or call is rejected and applyRecord false does not by
   assert.equal(widget.calls.length, 0);
   assert.equal(widget.ctx.mcpUI.data().id, "proj-1");
 });
+
+function controlPressed(node) {
+  return !!(node && node.getAttribute && (
+    node.getAttribute("data-mcp-pressed") === "true" || node.getAttribute("aria-pressed") === "true"
+  ));
+}
+
+function slotShown(slot) {
+  const which = slot.getAttribute("data-mcp-pressed-show");
+  const parent = slot.parentNode;
+  const grand = parent && parent.parentNode;
+  let host = null;
+  if (controlPressed(parent)) host = parent;
+  else if (parent && parent.getAttribute("data-mcp-call") == null && controlPressed(grand)) host = grand;
+  if (which === "on") return !!host;
+  if (which === "off") return !host;
+  return true;
+}
+
+function pressedSlots(button) {
+  const wrap = el("span");
+  const off = el("span", { "data-mcp-pressed-show": "off", text: "off" });
+  const on = el("span", { "data-mcp-pressed-show": "on", text: "on" });
+  wrap.appendChild(off);
+  wrap.appendChild(on);
+  button.appendChild(wrap);
+  return { off, on };
+}
+
+test("pressed slots stay in the tree and the class follows pressed, unpressed, and rollback", async () => {
+  const css = fs.readFileSync(
+    path.join(__dirname, "../../app/assets/stylesheets/recording_studio_mcp_ui/widget.css"),
+    "utf8"
+  );
+  assert.match(css, /\[data-mcp-pressed="true"\] > \[data-mcp-pressed-show="on"\]/);
+  assert.match(css, /\[aria-pressed="true"\] > :not\(\[data-mcp-call\]\) > \[data-mcp-pressed-show="off"\]/);
+  assert.match(css, /\.fp-button\[data-mcp-pressed="true"\]/);
+  assert.match(css, /\.fp-button\[aria-pressed="true"\]/);
+
+  let outcome = "on";
+  const widget = await startWidget({
+    onToolCall() {
+      if (outcome === "error") return { isError: true, content: [{ type: "text", text: "nope" }] };
+      return { ok: true, pressed: outcome === "on" };
+    },
+    decorate(parts) {
+      parts.pin.setAttribute("data-mcp-pressed-class", "is-on 1bad a:b");
+      parts.slots = pressedSlots(parts.pin);
+      parts.ready = el("button", {
+        type: "button",
+        "data-mcp-pressed": "true",
+        "aria-pressed": "true",
+        "data-mcp-pressed-class": "is-on"
+      });
+      parts.root.appendChild(parts.ready);
+    }
+  });
+
+  assert.equal(widget.parts.ready.classList.contains("is-on"), true);
+  assert.equal(widget.parts.pin.classList.contains("is-on"), false);
+  assert.equal(widget.parts.pin.classList.contains("1bad"), false);
+  assert.equal(widget.parts.pin.classList.contains("a:b"), false);
+  assert.equal(slotShown(widget.parts.slots.off), true);
+  assert.equal(slotShown(widget.parts.slots.on), false);
+  assert.equal(widget.parts.slots.on.getAttribute("data-mcp-pressed-show"), "on");
+  assert.equal(widget.parts.slots.on.style.display || "", "");
+
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(widget.parts.pin.classList.contains("is-on"), true);
+  assert.equal(slotShown(widget.parts.slots.on), true);
+  assert.equal(slotShown(widget.parts.slots.off), false);
+
+  outcome = "off";
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.parts.pin.getAttribute("aria-pressed"), "false");
+  assert.equal(widget.parts.pin.classList.contains("is-on"), false);
+  assert.equal(slotShown(widget.parts.slots.off), true);
+  assert.equal(slotShown(widget.parts.slots.on), false);
+
+  outcome = "on";
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  outcome = "error";
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(widget.parts.pin.getAttribute("aria-pressed"), "true");
+  assert.equal(widget.parts.pin.classList.contains("is-on"), true);
+  assert.equal(slotShown(widget.parts.slots.on), true);
+  assert.equal(widget.parts.slots.off.style.display || "", "");
+});
+
+test("a pressed control calls the pressed tool and rolls back that choice", async () => {
+  const widget = await startWidget({
+    actions: { pin: "projects.pin", unpin: "projects.unpin", note: "projects.note", show: "projects.show" },
+    onToolCall() {
+      return { ok: true, pressed: true };
+    },
+    decorate(parts) {
+      parts.pin.setAttribute("data-mcp-call", "pin");
+      parts.pin.setAttribute("data-mcp-call-pressed", "unpin");
+      parts.pin.setAttribute("data-mcp-args", JSON.stringify({ id: "plain" }));
+      parts.pin.setAttribute("data-mcp-args-pressed", JSON.stringify({ id: "pressed" }));
+    }
+  });
+
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls[0].name, "projects.pin");
+  assert.equal(widget.calls[0].arguments.id, "plain");
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls[1].name, "projects.unpin");
+  assert.equal(widget.calls[1].arguments.id, "pressed");
+
+  widget.parts.pin.removeAttribute("data-mcp-args-pressed");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls[2].name, "projects.unpin");
+  assert.equal(widget.calls[2].arguments.id, "plain");
+
+  widget.parts.pin.setAttribute("data-mcp-call-pressed", "projects.secret");
+  fire(widget.listeners, "click", widget.parts.pin);
+  await flush();
+  assert.equal(widget.calls.length, 3);
+  assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(widget.parts.pin.getAttribute("aria-pressed"), "true");
+  assert.equal(widget.parts.pin.disabled, false);
+});
+
+test("a form resolves record refs, keeps the record, and refreshes a matching load", async () => {
+  let fail = false;
+  const widget = await startWidget({
+    actions: Object.assign({ groups: "projects.groups", group: "projects.group" }, ACTIONS),
+    onToolCall(params) {
+      if (params.name === "projects.groups") {
+        return { ok: true, data: { title: "Gone", items: [{ id: "north", name: "North" }] } };
+      }
+      if (fail) return { isError: true, content: [{ type: "text", text: "nope" }] };
+      return { ok: true, data: { title: "Gone", name: params.arguments.name, stamp_label: "Stamped" } };
+    },
+    decorate(parts) {
+      parts.status = el("p", { "data-mcp-status": "" });
+      parts.load = el("ul", {
+        "data-mcp-load": "projects.groups",
+        "data-mcp-region": "groups",
+        "data-mcp-args": JSON.stringify({ parent_id: "$record.id" })
+      });
+      parts.groupForm = el("form", {
+        "data-mcp-form": "projects.group",
+        "data-mcp-result": "local",
+        "data-mcp-refresh": "groups"
+      });
+      parts.groupName = el("input", { type: "text", name: "name", "data-mcp-field": "", value: "East" });
+      parts.groupParent = el("input", {
+        type: "hidden",
+        name: "parent_id",
+        "data-mcp-field": "",
+        value: "$record.id"
+      });
+      parts.groupLiteral = el("input", {
+        type: "hidden",
+        name: "label",
+        "data-mcp-field": "",
+        value: "id=$record.id"
+      });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupName);
+      parts.groupForm.appendChild(parts.groupParent);
+      parts.groupForm.appendChild(parts.groupLiteral);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.spot = el("p", { "data-mcp-region": "stamp" });
+      parts.spotLabel = el("span", { "data-mcp-text": "stamp_label", text: "Not stamped yet" });
+      parts.spot.appendChild(parts.spotLabel);
+      parts.root.appendChild(parts.status);
+      parts.root.appendChild(parts.load);
+      parts.root.appendChild(parts.groupForm);
+      parts.root.appendChild(parts.spot);
+    }
+  });
+  await flush();
+  const loads = () => widget.calls.filter((call) => call.name === "projects.groups");
+  const groups = () => widget.calls.filter((call) => call.name === "projects.group");
+  assert.equal(loads().length, 1);
+  assert.equal(loads()[0].arguments.parent_id, "proj-1");
+  assert.equal(widget.parts.title.textContent, "Beach");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(groups().length, 1);
+  assert.equal(groups()[0].arguments.parent_id, "proj-1");
+  assert.equal(groups()[0].arguments.name, "East");
+  assert.equal(groups()[0].arguments.label, "id=$record.id");
+  assert.equal(loads().length, 2);
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+  assert.equal(widget.parts.title.textContent, "Beach");
+
+  widget.parts.groupParent.value = "$record.missing";
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(groups().length, 1);
+  assert.equal(loads().length, 2);
+  assert.equal(widget.parts.status.textContent, "That field is missing.");
+  assert.equal(widget.parts.groupSubmit.disabled, false);
+
+  widget.parts.groupParent.value = "$record.id";
+  widget.parts.groupForm.setAttribute("data-mcp-refresh", "groups!");
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(groups().length, 1);
+  assert.equal(widget.parts.status.textContent, "That result target is not valid.");
+
+  widget.parts.groupForm.setAttribute("data-mcp-refresh", "groups");
+  fail = true;
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(groups().length, 2);
+  assert.equal(loads().length, 2);
+  assert.equal(widget.parts.status.textContent, "nope");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+
+  fail = false;
+  widget.parts.groupForm.setAttribute("data-mcp-result", "stamp");
+  widget.parts.groupForm.removeAttribute("data-mcp-refresh");
+  widget.ctx.mcpUI.applyData({ id: "proj-1", title: "Beach", pin_label: "Not pinned" });
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(groups().length, 3);
+  assert.equal(loads().length, 2);
+  assert.equal(widget.parts.spotLabel.textContent, "Stamped");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+  assert.equal(widget.parts.title.textContent, "Beach");
+});

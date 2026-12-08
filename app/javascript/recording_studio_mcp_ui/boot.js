@@ -420,6 +420,8 @@
   function paint(data) {
     bindSubtree(document, data);
     restoreRegions();
+    syncPressedClasses(document);
+    syncPressedAny();
   }
 
   function eachMarked(attr, visit) {
@@ -465,8 +467,9 @@
     else node.removeAttribute("disabled");
   }
 
-  function readCallArgs(node) {
-    var raw = node.getAttribute("data-mcp-args");
+  function readNamedArgs(node, name) {
+    if (!node || !node.getAttribute) return null;
+    var raw = node.getAttribute(name);
     if (raw == null || String(raw).trim() === "") return {};
     var parsed;
     try {
@@ -481,6 +484,10 @@
       if (keys[i] === "__proto__" || keys[i] === "constructor" || keys[i] === "prototype") return null;
     }
     return parsed;
+  }
+
+  function readCallArgs(node) {
+    return readNamedArgs(node, "data-mcp-args");
   }
 
   var ARG_REF = /^\$((record|item)(?:\.[A-Za-z_][A-Za-z0-9_]*)+)$/;
@@ -694,10 +701,124 @@
     current[leaf] = value;
   }
 
+  var PRESSED_CLASS_TOKEN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+  function pressedOn(node) {
+    if (!node || !node.getAttribute) return false;
+    return node.getAttribute("data-mcp-pressed") === "true" || node.getAttribute("aria-pressed") === "true";
+  }
+
+  function pressedClassTokens(node) {
+    if (!node || !node.getAttribute) return [];
+    var raw = node.getAttribute("data-mcp-pressed-class");
+    if (raw == null) return [];
+    return String(raw).trim().split(/\s+/).filter(function (token) {
+      return PRESSED_CLASS_TOKEN.test(token);
+    });
+  }
+
+  function syncPressedClass(node) {
+    if (!node || !node.classList) return;
+    var tokens = pressedClassTokens(node);
+    if (!tokens.length) return;
+    var on = pressedOn(node);
+    tokens.forEach(function (token) {
+      if (on) node.classList.add(token);
+      else node.classList.remove(token);
+    });
+  }
+
+  function syncPressedClasses(scope) {
+    if (!scope || typeof scope.querySelectorAll !== "function") return;
+    Array.prototype.forEach.call(scope.querySelectorAll("[data-mcp-pressed-class]"), syncPressedClass);
+    if (scope.getAttribute && scope.getAttribute("data-mcp-pressed-class") != null) syncPressedClass(scope);
+  }
+
+  function controlsIn(region) {
+    var seen = [];
+    function add(selector) {
+      if (!region.querySelectorAll) return;
+      Array.prototype.forEach.call(region.querySelectorAll(selector), function (node) {
+        if (node !== region && seen.indexOf(node) === -1) seen.push(node);
+      });
+    }
+    add("[data-mcp-pressed]");
+    add("[aria-pressed]");
+    return seen;
+  }
+
+  function syncPressedAny() {
+    eachMarked("data-mcp-pressed-any", function (node) {
+      var token = String(node.getAttribute("data-mcp-pressed-any") || "").trim();
+      if (!regionToken(token)) return;
+      var region = regionNamed(token);
+      var pressed = false;
+      if (region) {
+        controlsIn(region).forEach(function (control) {
+          if (control !== node && pressedOn(control)) pressed = true;
+        });
+      }
+      applyPressed(node, pressed);
+    });
+  }
+
+  function pressedCall(button) {
+    var name = button.getAttribute("data-mcp-call");
+    var argsName = "data-mcp-args";
+    if (pressedOn(button)) {
+      var pressedName = button.getAttribute("data-mcp-call-pressed");
+      if (pressedName != null && String(pressedName).trim() !== "") name = String(pressedName).trim();
+      if (button.getAttribute("data-mcp-args-pressed") != null) argsName = "data-mcp-args-pressed";
+    }
+    return { name: name, argsName: argsName };
+  }
+
+  function refreshTokens(node) {
+    if (!node || !node.getAttribute) return { ok: true, tokens: [] };
+    var raw = node.getAttribute("data-mcp-refresh");
+    if (raw == null || String(raw).trim() === "") return { ok: true, tokens: [] };
+    var tokens = String(raw).trim().split(/\s+/);
+    var i;
+    for (i = 0; i < tokens.length; i++) {
+      if (!regionToken(tokens[i])) {
+        showCallError(callMessage("bad_target", "That result target is not valid."));
+        return { ok: false, tokens: [] };
+      }
+    }
+    return { ok: true, tokens: tokens };
+  }
+
+  function loadMatches(node, token) {
+    if (!node || !node.getAttribute || node.getAttribute("data-mcp-load") == null) return false;
+    if (node.getAttribute("data-mcp-region") === token) return true;
+    var painted = node.getAttribute("data-mcp-result");
+    if (painted != null && String(painted).trim() === token) return true;
+    if (typeof node.closest === "function") {
+      var region = node.closest("[data-mcp-region]");
+      if (region && region !== node && region.getAttribute("data-mcp-region") === token) return true;
+    }
+    return false;
+  }
+
+  function refreshLoads(tokens) {
+    if (!tokens || !tokens.length || !document.querySelectorAll) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-mcp-load]"), function (node) {
+      var i;
+      for (i = 0; i < tokens.length; i++) {
+        if (!loadMatches(node, tokens[i])) continue;
+        node._mcpLoaded = false;
+        node._mcpLoadMissed = false;
+        runLoad(node);
+        return;
+      }
+    });
+  }
+
   function applyPressed(button, pressed) {
     var text = pressed ? "true" : "false";
     button.setAttribute("data-mcp-pressed", text);
     button.setAttribute("aria-pressed", text);
+    syncPressedClass(button);
   }
 
   function formFor(token) {
@@ -753,11 +874,26 @@
     if (!form || form.getAttribute("data-mcp-form-busy") === "true") return;
     if (!root.mcpUI || typeof root.mcpUI.callTool !== "function") return;
     if (!root.McpEditorController || typeof root.McpEditorController.collect !== "function") return;
-    var fields = root.McpEditorController.collect(form);
+    var mode = resultMode(form);
+    var target = targetFor(form, mode);
+    if (!target.ok) return;
+    var refresh = refreshTokens(form);
+    if (!refresh.ok) return;
+    var resolved = resolveCallArgs(form, root.McpEditorController.collect(form));
+    if (resolved == null) {
+      showCallError(callMessage("missing_field", "That field is missing."));
+      return;
+    }
     form.setAttribute("data-mcp-form-busy", "true");
     setFormBusy(form, true);
-    root.mcpUI.callTool(form.getAttribute("data-mcp-form"), fields).catch(function () {
-      return null;
+    clearCallError();
+    root.mcpUI.callTool(form.getAttribute("data-mcp-form"), resolved, {
+      applyRecord: mode === "replace"
+    }).then(function (payload) {
+      if (mode !== "replace") paintResult(mode, payload);
+      refreshLoads(refresh.tokens);
+    }).catch(function (error) {
+      showCallError(errorText(error));
     }).then(function () {
       form.removeAttribute("data-mcp-form-busy");
       setFormBusy(form, false);
@@ -767,6 +903,7 @@
   function restorePressed(button, pressed, aria) {
     writeOptional(button, "data-mcp-pressed", pressed);
     writeOptional(button, "aria-pressed", aria);
+    syncPressedClass(button);
   }
 
   function targetFor(node, mode) {
@@ -790,7 +927,10 @@
     var mode = resultMode(button);
     var target = targetFor(button, mode);
     if (!target.ok) return;
-    var args = readCallArgs(button);
+    var refresh = refreshTokens(button);
+    if (!refresh.ok) return;
+    var spec = pressedCall(button);
+    var args = readNamedArgs(button, spec.argsName);
     if (args == null) return;
     var resolved = resolveCallArgs(button, args);
     if (resolved == null) {
@@ -802,7 +942,7 @@
     button.setAttribute("data-mcp-call-busy", "true");
     setControlDisabled(button, true);
     clearCallError();
-    root.mcpUI.callTool(button.getAttribute("data-mcp-call"), resolved, {
+    root.mcpUI.callTool(spec.name, resolved, {
       applyRecord: mode === "replace"
     }).then(function (payload) {
       var pressed = pressedFrom(payload, button);
@@ -812,8 +952,11 @@
         if (path) writeOwn(currentItem(button), path, pressed);
       } else restorePressed(button, priorPressed, priorAria);
       if (mode !== "replace") paintResult(mode, payload);
+      refreshLoads(refresh.tokens);
+      syncPressedAny();
     }).catch(function (error) {
       restorePressed(button, priorPressed, priorAria);
+      syncPressedAny();
       showCallError(errorText(error));
     }).then(function () {
       button.removeAttribute("data-mcp-call-busy");
@@ -842,6 +985,7 @@
       if (host) bindPayload(host, payload);
       var pressed = pressedFrom(payload, node);
       if (pressed === true || pressed === false) applyPressed(node, pressed);
+      syncPressedAny();
     }).catch(function (error) {
       showCallError(errorText(error));
     });

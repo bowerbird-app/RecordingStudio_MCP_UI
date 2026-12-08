@@ -120,8 +120,7 @@ module RecordingStudio
 
         def seed_runtime
           RUNTIME_CLASSES.each { |name| @classes << name }
-          RUNTIME_ATTRS.each { |name| @attrs << name }
-          (RECORDS_RUNTIME_ATTRS + CALL_RUNTIME_ATTRS).each { |name| @attrs << name }
+          (RUNTIME_ATTRS + RECORDS_RUNTIME_ATTRS + CALL_RUNTIME_ATTRS).each { |name| @attrs << name }
           SANITIZE_TAGS.each { |name| @tags << name }
         end
 
@@ -162,6 +161,7 @@ module RecordingStudio
 
         def index_tag_attrs(tag)
           tag.scan(/\s([A-Za-z_:][\w:.-]*)/) { |value| @attrs << value.first.downcase }
+          index_pressed_classes(tag)
         end
 
         def add_classes(value)
