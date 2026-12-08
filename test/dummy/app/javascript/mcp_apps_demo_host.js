@@ -13,6 +13,15 @@
     source.postMessage({ jsonrpc: "2.0", id: id, result: result }, "*");
   }
 
+  function fitFrame(height) {
+    if (typeof height !== "number" || height !== height || height <= 0) return;
+    var border = frame.offsetHeight - frame.clientHeight;
+    if (border < 0) border = 0;
+    var pixels = Math.ceil(height + border) + "px";
+    frame.style.height = pixels;
+    frame.style.minHeight = pixels;
+  }
+
   function initializeResult(params) {
     return {
       protocolVersion: (params && params.protocolVersion) || "2026-01-26",
@@ -72,10 +81,14 @@
       return;
     }
 
+    if (message.method === "ui/notifications/size-changed") {
+      fitFrame(message.params && message.params.height);
+      return;
+    }
+
     if (message.method === "ui/request-display-mode") {
       var requested = message.params && message.params.mode;
       var mode = requested === "fullscreen" || requested === "inline" ? requested : "inline";
-      frame.style.minHeight = mode === "fullscreen" ? "40rem" : "";
       reply(event.source, message.id, { mode: mode });
       return;
     }

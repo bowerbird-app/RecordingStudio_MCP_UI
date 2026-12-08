@@ -26,6 +26,7 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "mcp-ui-frame"
     assert_includes response.body, document_demo_path(@project, widget: "projects.preview")
     assert_includes response.body, "availableDisplayModes"
+    assert_includes response.body, "ui/notifications/size-changed"
   end
 
   test "packaged preview keeps the closed CSP and the open-link control" do
