@@ -131,6 +131,8 @@ class PackagerTest < Minitest::Test
     assert_equal "Saving…", i18n.dig("editor", "saving")
     assert_equal "Saved", i18n.dig("editor", "saved")
     assert_equal "Save failed", i18n.dig("editor", "save_failed")
+    assert_equal "That field is missing.", i18n.dig("calls", "missing_field")
+    assert_equal "That didn't work.", i18n.dig("calls", "failed")
     refute i18n.key?("runtime")
   end
 

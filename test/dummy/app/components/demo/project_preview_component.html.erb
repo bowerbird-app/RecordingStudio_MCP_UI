@@ -13,6 +13,29 @@
       <p data-mcp-text="status"><%= ERB::Util.html_escape(status.to_s) %></p>
       <p data-mcp-text="pin_label"><%= ERB::Util.html_escape(pin_label) %></p>
       <p data-mcp-text="note"><%= ERB::Util.html_escape(note_text) %></p>
+      <p data-mcp-region="stamp" data-mcp-text="stamp_label">Not stamped yet</p>
+      <p>Choices</p>
+      <ul class="mcp-ui-choices" data-mcp-load="projects.choices" data-mcp-args="<%= ERB::Util.html_escape(choices_args) %>">
+        <template data-mcp-list-field="items">
+          <li class="mcp-ui-choice">
+            <span data-mcp-text="name"></span>
+            <%= render FlatPack::Button::Component.new(
+              text: "Choose",
+              style: :secondary,
+              size: :sm,
+              type: "button",
+              aria: { pressed: "false" },
+              data: {
+                mcp_call: "projects.choose",
+                mcp_args: choice_args,
+                mcp_pressed: "false",
+                mcp_pressed_path: "selected",
+                mcp_result: "local"
+              }
+            ) %>
+          </li>
+        </template>
+      </ul>
     </div>
   <% end %>
   <% card.footer do %>
@@ -40,6 +63,20 @@
         data: { mcp_call: "projects.pin", mcp_args: pin_args, mcp_pressed: pressed_value }
       ) %>
       <%= render FlatPack::Button::Component.new(
+        text: "Stamp it",
+        style: :secondary,
+        size: :md,
+        type: "button",
+        aria: { pressed: "false" },
+        data: {
+          mcp_call: "projects.stamp",
+          mcp_args: stamp_args,
+          mcp_pressed: "false",
+          mcp_pressed_path: "stamped",
+          mcp_result: "stamp"
+        }
+      ) %>
+      <%= render FlatPack::Button::Component.new(
         text: "Leave a note",
         style: :primary,
         size: :md,
@@ -47,6 +84,7 @@
         data: { mcp_form: "projects.note" }
       ) %>
     </div>
+    <p data-mcp-status class="mcp-ui-status" hidden></p>
     <form data-mcp-form="projects.note" class="mcp-ui-form" hidden>
       <%= render FlatPack::TextInput::Component.new(
         name: "note",

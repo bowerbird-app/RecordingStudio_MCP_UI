@@ -7,7 +7,11 @@ class LocalesTest < Minitest::Test
   EXPECTED_KEYS = {
     "editor.saving" => "Saving…",
     "editor.saved" => "Saved",
-    "editor.save_failed" => "Save failed"
+    "editor.save_failed" => "Save failed",
+    "calls.missing_field" => "That field is missing.",
+    "calls.bad_target" => "That result target is not valid.",
+    "calls.missing_spot" => "That spot is missing.",
+    "calls.failed" => "That didn't work."
   }.freeze
 
   RESERVED_YAML_TOKENS = %w[yes no on off true false null].freeze
@@ -73,6 +77,7 @@ class LocalesTest < Minitest::Test
            .fetch("mcp_ui")
 
     assert tree.key?("editor")
+    assert tree.key?("calls")
     refute tree.key?("runtime")
   end
 

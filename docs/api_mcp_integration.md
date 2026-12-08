@@ -103,7 +103,28 @@ The packaged document already includes the widget's alias-to-tool-name map. Widg
 
 `data-mcp-call` and `data-mcp-form` use `mcpUI.callTool`. The value must be an alias or a tool name in that widget's `actions` map. Anything else is rejected and no `tools/call` is sent. A tool that sits inside the access grant, and is not registered on the widget, cannot be invoked from the widget HTML. `mcpUI.execute` still accepts aliases only. When one string is both an alias and another action's tool name, `callTool` uses the alias.
 
-`data-mcp-args` is a JSON object sent as the tool arguments. Malformed JSON, non-objects, and a top-level `__proto__`, `constructor`, or `prototype` key do not call. `data-mcp-pressed` and `aria-pressed` are written from a boolean `pressed` on the result, not on click. Read `structuredContent` when it is an object, otherwise the result. Prefer an own `data.pressed` when `data` is an object and that `pressed` is a boolean. Otherwise use an own boolean `pressed` on the outer object. Other values leave the previous attributes. On error, boot restores them. The control is disabled while the call is in flight.
+`data-mcp-args` is a JSON object sent as the tool arguments. Malformed JSON, non-objects, and a top-level `__proto__`, `constructor`, or `prototype` key do not call. `data-mcp-pressed` and `aria-pressed` are written from a boolean `pressed` on the result, not on click, unless `data-mcp-pressed-path` names a different field. Read `structuredContent` when it is an object, otherwise the result. Prefer an own `data.pressed` when `data` is an object and that `pressed` is a boolean. Otherwise use an own boolean `pressed` on the outer object. Other values leave the previous attributes. On error, boot restores them. The control is disabled while the call is in flight.
+
+### Attribute contract
+
+These attributes are generic. They do not name a product tool, record type, or field.
+
+| Attribute | Value | Behavior |
+| --- | --- | --- |
+| `data-mcp-call` | Alias or registered tool name | A click calls that tool through `mcpUI.callTool`. A name that is not in the widget `actions` map does not call. |
+| `data-mcp-args` | JSON object | Tool arguments. Omit it to send `{}`. A whole string value that is exactly `$record.<path>` or `$item.<path>` is replaced when the call is sent. Every other string stays as written. |
+| `data-mcp-result` | Omitted | Same as 0.11.0. A result with fields other than `pressed`, `ok`, and `contextUpdate` replaces the open record. |
+| `data-mcp-result` | `local` | The result does not replace the open record. Pressed state updates on the triggering control only. |
+| `data-mcp-result` | Region token | The result does not replace the open record. Boot paints the element whose `data-mcp-region` equals that token. The token starts with a letter and then uses letters, digits, `_`, or `-`. `local` is reserved. |
+| `data-mcp-pressed-path` | Dotted field path | A real boolean at that path sets `data-mcp-pressed` and `aria-pressed`. Strings and numbers do not. When this attribute is set, `pressed` is not read. On a row, the same path sets the initial pressed state from the item. |
+| `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. |
+| `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. |
+
+`$record` reads `mcpUI.data()` at call time, not the data that was present when the HTML was rendered. `$item` reads the current row from a `<template data-mcp-list-field>`. A path segment starts with a letter or `_` and then uses letters, digits, or `_`. The whole string must be the reference. A missing path does not call and does not send null. A present null is sent as null. Resolved values stay JSON values. Text from a result still uses `textContent`. Rich text still uses `data-mcp-html-field`. Neither path assigns `innerHTML`.
+
+`[data-mcp-status]` shows a missing path or a failed call when that node exists. A failed call restores the previous pressed attributes. `local` and a named region leave the open record in place. A later record update does not clear a region painted by a load or a named result. `$item` works on every list template. `data-mcp-item-id` and expand-to-show stay on root `records` cards only.
+
+`mcpUI.callTool(name, payload, { applyRecord: false })` is the same opt-out for a programmatic call. Omitting the third argument keeps the 0.11.0 replace behavior. The actions-map gate is unchanged.
 
 `data-mcp-form` on a button requests `fullscreen`, then reveals the matching form. If the host does not list `fullscreen`, the form opens inline. A click on the submit control, Enter in a field, or the form `submit` event reads `[data-mcp-field]` with the editor field collector and calls that tool. The click still sends when the frame sandbox blocks native form submission. Tool-result text stays on `textContent` or `data-mcp-html-field`. `pressed` is not copied into HTML as a string.
 

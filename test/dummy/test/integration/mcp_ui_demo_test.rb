@@ -71,6 +71,25 @@ class McpUiDemoTest < ActionDispatch::IntegrationTest
     assert_equal "projects.show", config.dig("actions", "show")
     assert_equal "projects.pin", config.dig("actions", "pin")
     assert_equal "projects.note", config.dig("actions", "note")
+    assert_equal "projects.stamp", config.dig("actions", "stamp")
+    assert_equal "projects.choices", config.dig("actions", "choices")
+    assert_equal "projects.choose", config.dig("actions", "choose")
+    assert_includes response.body, 'data-mcp-call="projects.stamp"'
+    assert_includes response.body, 'data-mcp-load="projects.choices"'
+    assert_includes response.body, 'data-mcp-call="projects.choose"'
+    assert_includes response.body, "$record.id"
+    assert_includes response.body, "$item.id"
+    assert_includes response.body, 'data-mcp-result="local"'
+    assert_includes response.body, 'data-mcp-result="stamp"'
+    assert_includes response.body, 'data-mcp-pressed-path="selected"'
+    assert_includes response.body, 'data-mcp-pressed-path="stamped"'
+    assert_includes response.body, 'data-mcp-region="stamp"'
+    assert_includes response.body, 'data-mcp-list-field="items"'
+    assert_includes response.body, "Stamp it"
+    assert_includes response.body, "Choose"
+    assert_includes response.body, "Choices"
+    assert_includes response.body, "Not stamped yet"
+    assert_equal "That field is missing.", config.dig("i18n", "calls", "missing_field")
     refute_includes response.body, %(href="https://example.com/demos/#{@project.id}")
     refute_includes response.body, "connect-src 'self'"
     refute_includes response.body, "frame-src 'self'"

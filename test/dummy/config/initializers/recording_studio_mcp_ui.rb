@@ -9,7 +9,14 @@ Rails.application.config.to_prepare do
     description: "Displays a project card",
     mode: :read,
     version: "1.0.0",
-    actions: { show: "projects.show", pin: "projects.pin", note: "projects.note" }
+    actions: {
+      show: "projects.show",
+      pin: "projects.pin",
+      note: "projects.note",
+      stamp: "projects.stamp",
+      choices: "projects.choices",
+      choose: "projects.choose"
+    }
   )
 
   RecordingStudio::MCP_UI.register(

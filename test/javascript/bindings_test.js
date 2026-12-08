@@ -1666,3 +1666,128 @@ test("a hidden template item stays hidden outside records lists", async () => {
   assert.equal(recordClones[0].getAttribute("hidden"), null);
   assert.equal(recordClones[0].getAttribute("data-mcp-item-id"), "kit-1");
 });
+
+test("a loaded template renders choice rows and a local toggle keeps the open record", async () => {
+  const title = textNode("title", "Beach");
+  const status = createElement("p");
+  status.setAttribute("data-mcp-status", "");
+  status.setAttribute("hidden", "");
+  const region = createElement("ul");
+  region.setAttribute("data-mcp-load", "projects.choices");
+  region.setAttribute("data-mcp-args", JSON.stringify({ parent_id: "$record.id" }));
+  const template = createElement("template");
+  template.setAttribute("data-mcp-list-field", "items");
+  const row = createElement("li");
+  row.appendChild(textNode("name", ""));
+  const note = htmlNode("note");
+  row.appendChild(note);
+  const button = createElement("button");
+  button.setAttribute("type", "button");
+  button.setAttribute("data-mcp-call", "projects.choose");
+  button.setAttribute("data-mcp-args", JSON.stringify({
+    parent_id: "$record.id",
+    choice_id: "$item.id"
+  }));
+  button.setAttribute("data-mcp-pressed-path", "selected");
+  button.setAttribute("data-mcp-result", "local");
+  button.setAttribute("data-mcp-pressed", "false");
+  button.setAttribute("aria-pressed", "false");
+  row.appendChild(button);
+  template.content.appendChild(row);
+  region.appendChild(template);
+
+  const calls = [];
+  const listeners = {};
+  let failNext = false;
+  const windowLike = bindingWindow(
+    {
+      widgetId: "projects.preview",
+      actions: { choices: "projects.choices", choose: "projects.choose" },
+      data: { id: "proj-1", title: "Beach" }
+    },
+    [title, status, region],
+    { listeners }
+  );
+  attachMockHost(windowLike, {
+    onToolCall(params) {
+      calls.push(params);
+      if (params.name === "projects.choices") {
+        return {
+          ok: true,
+          data: {
+            title: "Gone",
+            items: [
+              { id: "sunrise", name: "Sunrise", selected: true, note: "<p>Hi</p><script>alert(1)</script>" },
+              { id: "harbor", name: "<img src=x onerror=alert(1)>", selected: "yes", note: "Plain" }
+            ]
+          }
+        };
+      }
+      if (failNext) {
+        return { isError: true, content: [{ type: "text", text: "nope" }] };
+      }
+      return { ok: true, data: { title: "Gone", selected: true, name: "Replaced" } };
+    }
+  });
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+  await flush();
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "projects.choices");
+  assert.equal(calls[0].arguments.parent_id, "proj-1");
+  assert.equal(title.textContent, "Beach");
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+
+  const items = listItems(region);
+  assert.equal(items.length, 2);
+  assert.equal(items[0]._mcpItem, undefined);
+  assert.equal(items[0]._mcpRow.id, "sunrise");
+  assert.equal(items[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Sunrise");
+  assert.equal(items[0].querySelectorAll("[data-mcp-call]")[0].getAttribute("data-mcp-pressed"), "true");
+  assert.ok(items[0].textContent.includes("Hi"));
+  assert.equal(descendantTags(items[0]).includes("SCRIPT"), false);
+  assert.equal(items[1].querySelectorAll("[data-mcp-text]")[0].textContent, "<img src=x onerror=alert(1)>");
+  assert.equal(items[1].querySelectorAll("[data-mcp-text]")[0].children.length, 0);
+  assert.equal(descendantTags(items[1]).includes("IMG"), false);
+  assert.equal(items[1].querySelectorAll("[data-mcp-call]")[0].getAttribute("aria-pressed"), "false");
+
+  const choose = items[1].querySelectorAll("[data-mcp-call]")[0];
+  dispatchClick(listeners, choose);
+  await flush();
+  await flush();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].name, "projects.choose");
+  assert.equal(calls[1].arguments.parent_id, "proj-1");
+  assert.equal(calls[1].arguments.choice_id, "harbor");
+  assert.equal(choose.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+  assert.equal(title.textContent, "Beach");
+  assert.equal(items[1].querySelectorAll("[data-mcp-text]")[0].textContent, "<img src=x onerror=alert(1)>");
+
+  ctx.mcpUI.applyData({ id: "proj-1", title: "Beach" });
+  const rebuilt = listItems(region);
+  assert.equal(rebuilt.length, 2);
+  assert.equal(rebuilt[1].querySelectorAll("[data-mcp-call]")[0].getAttribute("aria-pressed"), "true");
+  assert.equal(rebuilt[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Sunrise");
+  assert.equal(title.textContent, "Beach");
+
+  failNext = true;
+  const again = rebuilt[1].querySelectorAll("[data-mcp-call]")[0];
+  dispatchClick(listeners, again);
+  await flush();
+  await flush();
+  assert.equal(calls.length, 3);
+  assert.equal(again.getAttribute("data-mcp-pressed"), "true");
+  assert.equal(again.getAttribute("aria-pressed"), "true");
+  assert.equal(ctx.mcpUI.data().title, "Beach");
+  assert.equal(status.textContent, "nope");
+  assert.equal(status.getAttribute("data-kind"), "error");
+
+  again.setAttribute("data-mcp-call", "projects.destroy");
+  dispatchClick(listeners, again);
+  await flush();
+  await flush();
+  assert.equal(calls.length, 3);
+  assert.equal(ctx.mcpUI.data().id, "proj-1");
+});

@@ -50,6 +50,22 @@
 
   var project = projectSnapshot();
   var pinned = project.pressed === true;
+  var choices = [
+    { id: "sunrise", name: "Sunrise", selected: true },
+    { id: "harbor", name: "Harbor", selected: false },
+    { id: "night", name: "Night", selected: false }
+  ];
+
+  function sameProject(args) {
+    return String(args && args.parent_id) === String(projectId);
+  }
+
+  function toolError(source, id, message) {
+    reply(source, id, {
+      isError: true,
+      content: [{ type: "text", text: message }]
+    });
+  }
 
   function copyProject(extra) {
     var data = {};
@@ -110,6 +126,64 @@
         var note = args.note == null ? "" : String(args.note);
         project.note = note;
         reply(event.source, message.id, toolResult({ note: note }));
+        return;
+      }
+      if (name === "projects.stamp") {
+        if (!sameProject(args)) {
+          toolError(event.source, message.id, "That project is missing.");
+          return;
+        }
+        reply(event.source, message.id, {
+          content: [],
+          structuredContent: {
+            ok: true,
+            data: { title: "Replaced title", stamped: true, stamp_label: "Stamped" }
+          }
+        });
+        return;
+      }
+      if (name === "projects.choices") {
+        if (!sameProject(args)) {
+          toolError(event.source, message.id, "That project is missing.");
+          return;
+        }
+        reply(event.source, message.id, {
+          content: [],
+          structuredContent: {
+            ok: true,
+            data: {
+              title: "Replaced title",
+              items: choices.map(function (item) {
+                return { id: item.id, name: item.name, selected: item.selected === true };
+              })
+            }
+          }
+        });
+        return;
+      }
+      if (name === "projects.choose") {
+        if (!sameProject(args)) {
+          toolError(event.source, message.id, "That project is missing.");
+          return;
+        }
+        var picked = null;
+        choices.forEach(function (item) {
+          if (item.id === args.choice_id) {
+            item.selected = item.selected !== true;
+            picked = item;
+          }
+        });
+        if (!picked) {
+          toolError(event.source, message.id, "That choice is missing.");
+          return;
+        }
+        reply(event.source, message.id, {
+          content: [],
+          structuredContent: {
+            ok: true,
+            data: { title: "Replaced title", selected: picked.selected === true }
+          }
+        });
         return;
       }
       var saveArgs = Object.assign({}, args, { id: projectId });
