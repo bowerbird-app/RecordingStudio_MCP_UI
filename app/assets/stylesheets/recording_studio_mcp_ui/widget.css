@@ -198,6 +198,8 @@ form[data-mcp-form][hidden],
 .mcp-ui-status[data-kind="success"] { color: var(--mcp-ui-status-success-color); }
 .mcp-ui-status[data-kind="loading"] { color: var(--mcp-ui-status-loading-color); }
 .mcp-ui-error { color: var(--mcp-ui-status-error-color); font-size: 0.85rem; }
+.mcp-ui-error[hidden],
+[data-mcp-call-error][hidden] { display: none; }
 
 .is-saving { opacity: 0.75; }
 .is-dirty [data-mcp-save] { box-shadow: 0 0 0 2px var(--mcp-ui-save-accent-color); }

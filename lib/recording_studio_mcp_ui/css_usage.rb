@@ -78,13 +78,6 @@ module RecordingStudio
         include CssUsageRecords
 
         SANITIZE_TAGS = %w[a blockquote br em h2 h3 h4 li ol p strong ul].freeze
-        RUNTIME_CLASSES = %w[
-          hidden
-          is-dirty
-          is-saving
-          mcp-display-mode-fullscreen
-          mcp-display-mode-inline
-        ].freeze
         RUNTIME_ATTRS = %w[
           data-kind
           data-mcp-display-mode

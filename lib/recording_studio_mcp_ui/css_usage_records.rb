@@ -3,12 +3,21 @@
 module RecordingStudio
   module McpUi
     module CssUsageRecords
+      RUNTIME_CLASSES = %w[
+        hidden
+        is-dirty
+        is-saving
+        mcp-display-mode-fullscreen
+        mcp-display-mode-inline
+        mcp-ui-error
+      ].freeze
       RECORDS_RUNTIME_ATTRS = %w[data-mcp-item-id data-mcp-list-empty data-mcp-list-layout].freeze
       PRESSED_CLASS_TOKEN = /\A[A-Za-z_][A-Za-z0-9_-]*\z/
       CALL_RUNTIME_ATTRS = %w[
         aria-pressed
         data-mcp-args-pressed
         data-mcp-call
+        data-mcp-call-error
         data-mcp-call-pressed
         data-mcp-form
         data-mcp-pressed

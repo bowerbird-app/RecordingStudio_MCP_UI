@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.1"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.2"
 ```
 
 ```bash
@@ -187,9 +187,9 @@ A click on `[data-mcp-link]` still opens the link and does not call a tool. A cl
 
 `$record` is the current widget data from `mcpUI.data()`, including data that arrived after the HTML was rendered. `$item` is the current row from a `<template data-mcp-list-field>`. The path is one or more segments separated by dots. A segment starts with a letter or `_` and then uses letters, digits, or `_`. The whole string must be the reference. `$record.id` resolves. `id=$record.id`, `$record`, and `$record.id ` stay literal.
 
-A missing path does not call and does not send null. A value that is present and null is sent as null. Numbers, booleans, strings, objects, and arrays are sent as JSON values. They are not written into HTML.
+On `data-mcp-args`, a missing path does not call and does not send null. On a form field, a missing path is omitted and the form still submits. A value that is present and null is sent as null. Numbers, booleans, strings, objects, and arrays are sent as JSON values. They are not written into HTML.
 
-When the path is missing, or the tool call fails, `[data-mcp-status]` shows the error when that node exists. A failed call restores the previous pressed attributes. The open record stays in place for `local` and for a named region.
+When the path is missing on `data-mcp-args`, or the tool call fails, `[data-mcp-status]` shows the error when that node exists. If it does not, boot writes a `role="alert"` `.mcp-ui-error` message next to the form or control. The text is assigned with `textContent`. A failed call restores the previous pressed attributes. The open record stays in place for `local` and for a named region.
 
 A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle.
 
@@ -223,7 +223,7 @@ If the host does not list `fullscreen` in `availableDisplayModes`, the mode stay
 
 The same `actions` gate applies. An unknown tool does not call.
 
-A `[data-mcp-field]` value that is exactly `$record.<path>` or `$item.<path>` is replaced when the form is sent, the same way `data-mcp-args` is. Any other string stays as written. A missing path does not submit and shows the call error. `data-mcp-result` on the form means the same thing as on a button. Omit it to replace the open record. `local` keeps the record. A region token paints that region and keeps the record.
+A `[data-mcp-field]` value that is exactly `$record.<path>` or `$item.<path>` is replaced when the form is sent. Any other string stays as written. A missing path is left out of the payload and the form still submits. `data-mcp-args` on a click control still refuses when a path is missing and never sends null. `data-mcp-result` on the form means the same thing as on a button. Omit it to replace the open record. `local` keeps the record. A region token paints that region and keeps the record.
 
 ### Fill an image from data
 

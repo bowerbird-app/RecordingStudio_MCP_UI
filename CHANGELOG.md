@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-08
+
+### Fixed
+- A form `[data-mcp-field]` whose whole value is `$record.<path>` or `$item.<path>` and does not resolve is omitted from the payload. The form still submits. `data-mcp-args` on a click control still refuses a missing path and never sends null.
+- A call or submit error with no `[data-mcp-status]` node is shown on a `role="alert"` `.mcp-ui-error` message next to the form or control. The text is assigned with `textContent`.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Every tool the widget calls still has to be in `actions`.
+- This is a bug fix, not a break. A form that used to stop on a missing placeholder now calls without that key. Click `data-mcp-args` is unchanged from 0.12.0.
+
 ## [0.13.1] - 2026-12-08
 
 ### Fixed
@@ -313,7 +323,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.11.0...v0.12.0
