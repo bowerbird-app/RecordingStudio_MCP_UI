@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-09
+
+### Added
+- Widget HTML is rendered with the host application's mounted engine route proxies. A partial can call `recording_studio_lists.some_path`, and the path includes that engine's mount prefix, the same as in a normal host view. Main app path helpers still work.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. No configuration.
+- A gem partial that builds a URL with a mounted engine helper can call that helper while the widget is rendered. The widget still must not fetch or submit that URL.
+
 ## [0.15.0] - 2026-12-09
 
 ### Added
@@ -383,7 +392,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.4...v0.13.5
