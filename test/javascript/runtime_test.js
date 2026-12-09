@@ -176,6 +176,12 @@ test("execute rejects MCP isError results", async () => {
     assert.equal(error.errors.title, "can't be blank");
     return true;
   });
+  await assert.rejects(() => ctx.mcpUI.callTool("save", { title: "" }), (error) => {
+    assert.equal(error.name, "Error");
+    assert.equal(error.message, "validation_failed");
+    assert.equal(String(error.message).indexOf("can't be blank"), -1);
+    return true;
+  });
 });
 
 test("execute rejects isError text when structuredContent is missing", async () => {
@@ -195,6 +201,11 @@ test("execute rejects isError text when structuredContent is missing", async () 
   const ctx = loadEngine(windowLike);
   await ctx.mcpUI.start();
   await assert.rejects(() => ctx.mcpUI.execute("save", {}), (error) => {
+    assert.equal(error.message, "unauthorized");
+    return true;
+  });
+  await assert.rejects(() => ctx.mcpUI.callTool("save", {}), (error) => {
+    assert.equal(error.name, "Error");
     assert.equal(error.message, "unauthorized");
     return true;
   });

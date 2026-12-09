@@ -65,6 +65,17 @@
     return current;
   }
 
+  function skipped(node) {
+    if (!node) return false;
+    if (typeof node.closest === "function") return !!node.closest("[data-mcp-skip]");
+    var current = node.nodeType === 1 ? node : node.parentNode;
+    while (current && current.nodeType === 1) {
+      if (current.getAttribute && current.getAttribute("data-mcp-skip") != null) return true;
+      current = current.parentNode;
+    }
+    return false;
+  }
+
   function inForeignList(node, scope) {
     if (!node || node === scope || typeof node.closest !== "function") return false;
     var item = node.closest("[data-mcp-list-item]");
@@ -82,9 +93,9 @@
     if (scope.getAttribute && scope.getAttribute(attr) != null) nodes.push(scope);
     if (typeof scope.querySelectorAll !== "function") return nodes;
     Array.prototype.forEach.call(scope.querySelectorAll(selector), function (node) {
-      if (!inForeignList(node, scope)) nodes.push(node);
+      if (!inForeignList(node, scope) && !skipped(node)) nodes.push(node);
     });
-    return nodes;
+    return nodes.filter(function (node) { return !skipped(node); });
   }
 
   function bindText(scope, data) {
@@ -414,7 +425,7 @@
   function emptyNodesOf(parent) {
     if (!parent) return [];
     return childList(parent).filter(function (node) {
-      return node.nodeType === 1 && node.getAttribute && node.getAttribute("data-mcp-list-empty") != null;
+      return node.nodeType === 1 && node.getAttribute && node.getAttribute("data-mcp-list-empty") != null && !skipped(node);
     });
   }
 
@@ -426,7 +437,7 @@
     }
     if (!name || !regionToken(name) || !document.querySelectorAll) return nodes;
     Array.prototype.forEach.call(document.querySelectorAll("[data-mcp-list-empty]"), function (node) {
-      if (nodes.indexOf(node) !== -1) return;
+      if (skipped(node) || nodes.indexOf(node) !== -1) return;
       if (!partBelongsToRegion(node, name)) return;
       nodes.push(node);
     });
@@ -570,7 +581,10 @@
 
   function eachMarked(attr, visit) {
     if (!document.querySelectorAll) return;
-    Array.prototype.forEach.call(document.querySelectorAll("[" + attr + "]"), visit);
+    Array.prototype.forEach.call(document.querySelectorAll("[" + attr + "]"), function (node) {
+      if (skipped(node)) return;
+      visit(node);
+    });
   }
 
   function restoreRegions() {
@@ -734,6 +748,7 @@
     var nodes = document.querySelectorAll("[data-mcp-region]");
     var i;
     for (i = 0; i < nodes.length; i++) {
+      if (skipped(nodes[i])) continue;
       if (nodes[i].getAttribute("data-mcp-region") === name) return nodes[i];
     }
     return null;
@@ -924,8 +939,12 @@
 
   function syncPressedClasses(scope) {
     if (!scope || typeof scope.querySelectorAll !== "function") return;
-    Array.prototype.forEach.call(scope.querySelectorAll("[data-mcp-pressed-class]"), syncPressedClass);
-    if (scope.getAttribute && scope.getAttribute("data-mcp-pressed-class") != null) syncPressedClass(scope);
+    Array.prototype.forEach.call(scope.querySelectorAll("[data-mcp-pressed-class]"), function (node) {
+      if (!skipped(node)) syncPressedClass(node);
+    });
+    if (scope.getAttribute && scope.getAttribute("data-mcp-pressed-class") != null && !skipped(scope)) {
+      syncPressedClass(scope);
+    }
   }
 
   function controlsIn(region) {
@@ -933,7 +952,7 @@
     function add(selector) {
       if (!region.querySelectorAll) return;
       Array.prototype.forEach.call(region.querySelectorAll(selector), function (node) {
-        if (node !== region && seen.indexOf(node) === -1) seen.push(node);
+        if (node !== region && !skipped(node) && seen.indexOf(node) === -1) seen.push(node);
       });
     }
     add("[data-mcp-pressed]");
@@ -1020,7 +1039,7 @@
     var nodes = document.querySelectorAll("[data-mcp-form]");
     var i;
     for (i = 0; i < nodes.length; i++) {
-      if (!isForm(nodes[i])) continue;
+      if (skipped(nodes[i]) || !isForm(nodes[i])) continue;
       if (nodes[i].getAttribute("data-mcp-form") === token) return nodes[i];
     }
     return null;
@@ -1168,7 +1187,7 @@
   }
 
   function runLoad(node) {
-    if (!node || node._mcpLoaded || tagOf(node) === "TEMPLATE") return;
+    if (!node || skipped(node) || node._mcpLoaded || tagOf(node) === "TEMPLATE") return;
     if (!root.mcpUI || typeof root.mcpUI.callTool !== "function") return;
     var mode = resultMode(node);
     var target = targetFor(node, mode);
@@ -1217,6 +1236,7 @@
   function onWidgetClick(event) {
     var target = event && event.target;
     if (!target || typeof target.closest !== "function") return;
+    if (skipped(target)) return;
     var link = target.closest("[data-mcp-link]");
     if (link) {
       if (!root.mcpUI || typeof root.mcpUI.openLink !== "function") return;
@@ -1256,6 +1276,7 @@
     if (!event || event.key !== "Enter") return;
     var target = event.target;
     if (!target || typeof target.closest !== "function") return;
+    if (skipped(target)) return;
     if (tagOf(target) === "TEXTAREA" || submitsForm(target)) return;
     var form = target.closest("[data-mcp-form]");
     if (!form || !isForm(form)) return;
@@ -1266,6 +1287,7 @@
   function onWidgetSubmit(event) {
     var form = event && event.target;
     if (!form || typeof form.getAttribute !== "function") return;
+    if (skipped(form)) return;
     if (form.getAttribute("data-mcp-form") == null || !isForm(form)) return;
     if (event.preventDefault) event.preventDefault();
     submitForm(form);
@@ -1344,6 +1366,20 @@
     });
   }
 
+  var readySent = false;
+
+  function signalReady() {
+    if (readySent || !root.mcpUI) return;
+    readySent = true;
+    if (document.documentElement && typeof document.documentElement.setAttribute === "function") {
+      document.documentElement.setAttribute("data-mcp-ui-ready", "");
+    }
+    var EventCtor = root.CustomEvent;
+    if (typeof document.dispatchEvent === "function" && typeof EventCtor === "function") {
+      document.dispatchEvent(new EventCtor("mcp-ui:ready"));
+    }
+  }
+
   function boot() {
     if (!root.mcpUI) return;
     var loadsReady = false;
@@ -1367,8 +1403,10 @@
       runPendingLoads();
       var roots = document.querySelectorAll("[data-controller~='mcp-editor']");
       Array.prototype.forEach.call(roots, function (node) {
+        if (skipped(node)) return;
         if (root.McpEditorController) root.McpEditorController.connect(node);
       });
+      signalReady();
     });
   }
 

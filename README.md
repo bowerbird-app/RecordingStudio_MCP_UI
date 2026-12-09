@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.5"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.14.0"
 ```
 
 ```bash
@@ -94,16 +94,16 @@ The packaged document carries that alias-to-tool-name map. MCP treats the call a
 Packaged documents define `window.mcpUI`:
 
 - `mcpUI.start()`
-- `mcpUI.data()` / `mcpUI.applyData(data)` / `mcpUI.reset()`
+- `mcpUI.data()` / `mcpUI.applyData(data)` / `mcpUI.reset()` — `data()` is the current open record (at least `{ id }` when the widget has one). It follows the 0.13.1 replace rule. A later `callTool` result replaces it only when that result is the same record. `{ lists: […] }` and `{ applyRecord: false }` leave it in place. Controllers should read it, not mutate it.
 - `mcpUI.markDirty()` / `mcpUI.isDirty()`
 - `mcpUI.onData(listener)` — listener receives `(data, { dirty, dataChanged })`. `dataChanged` is true for `applyData`, `reset`, start, and accepted tool results. `markDirty` only flips `dirty`.
 - `mcpUI.execute(alias, payload)` — looks up the real tool name and calls `app.callServerTool`; rejects unknown aliases without sending; rejects with `No action transport` when no host is connected. Aliases only. A registered tool name is not an alias. Uses the same open-record replace rule as `callTool`: a save that returns the same `id` still applies; `{ lists: […] }` and `{ ok: true, list_id: … }` do not.
-- `mcpUI.callTool(name, payload, options)` — calls a registered alias or tool name with `app.callServerTool`. Rejects with `Unknown action: <name>` when `name` is not in the widget `actions` map, and with `Invalid arguments` when `payload` is not an object or has a top-level `__proto__`, `constructor`, or `prototype` key. Does not fill blank `id` or `revision`. If the same string is both an alias and another action's tool name, the alias wins. A result replaces the open record only when it is that record: it has an `id` that matches the current widget `id`, or the widget has no `id` yet and the payload does (a root `records` collection matches the same way). `{ lists: […] }` and other action payloads do not. A result that is only `{ pressed: true }` does not replace the record. Pass `{ applyRecord: false }` to skip that replace. The HTML attributes below set this for you. `mcpUI.execute` uses the same open-record rule. `contextUpdate` is still published.
+- `mcpUI.callTool(name, payload, options)` — calls a registered alias or tool name with `app.callServerTool`. Resolves to `structuredContent` (the unwrapped tool payload). Rejects with a real `Error` whose `.message` is the same user-facing text `showCallError` would show: MCP `isError` text, `structuredContent.error` when that is a string, a transport `Error` message, or `That didn't work.` The message is that string only. It does not stringify the result object. Rejects with `Unknown action: <name>` when `name` is not in the widget `actions` map, and with `Invalid arguments` when `payload` is not an object or has a top-level `__proto__`, `constructor`, or `prototype` key. Does not fill blank `id` or `revision`. If the same string is both an alias and another action's tool name, the alias wins. A result replaces the open record only when it is that record: it has an `id` that matches the current widget `id`, or the widget has no `id` yet and the payload does (a root `records` collection matches the same way). `{ lists: […] }` and other action payloads do not. A result that is only `{ pressed: true }` does not replace the record. Pass `{ applyRecord: false }` to skip that replace. The HTML attributes below set this for you. `mcpUI.execute` uses the same open-record rule. `contextUpdate` is still published.
 - `mcpUI.openLink(url)` calls `app.openLink({ url })`, the MCP Apps `ui/open-link` request. Pass an absolute `http:` or `https:` URL. The call sends the parsed URL. `javascript:`, `data:`, relative URLs, other schemes, and strings with surrounding whitespace or control characters reject with `URL must be an absolute http or https URL` before the request. When no host is connected, the call rejects with `No link transport`. When the host returns `isError`, the call rejects with `Host could not open the link`. The host may ask the user to confirm.
 - `mcpUI.requestDisplayMode(mode)` calls `app.requestDisplayMode({ mode })`, the MCP Apps `ui/request-display-mode` request. Pass `inline` or `fullscreen`. The call always resolves with `{ mode }`. When the host does not list the mode in `availableDisplayModes`, is disconnected, or the request fails, the resolved mode stays the current one (default `inline`).
 - `mcpUI.displayMode()` is the last applied host mode. `mcpUI.onDisplayMode(listener)` runs when that mode changes.
 
-Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget becomes the widget record. Later `ontoolresult` notifications for calls the widget made with `callServerTool` do not. `mcpUI.execute` and `mcpUI.callTool` apply a later result only when it is the open record. Both share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, `data-mcp-alt-field` copies a string into `img alt`, `data-mcp-html-field` copies sanitized rich text, and `data-mcp-list-field` on a `<template>` clones one copy per array item. Nested templates bind relative to the current item. A root `records` array clones the item card and sets `data-mcp-list-layout` to `empty`, `single`, `row`, or `carousel`. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
+Host communication uses the official MCP Apps View SDK (`App` + `PostMessageTransport` from `@modelcontextprotocol/ext-apps`). The packaged document vendors that SDK, registers `ontoolresult` and `onhostcontextchanged` before `app.connect()`, and calls `app.callServerTool()`, `app.updateModelContext()`, `app.openLink({ url })`, and `app.requestDisplayMode({ mode })`. Connect advertises app `availableDisplayModes` of `inline` and `fullscreen`. The tool-result notification that opened the widget becomes the widget record. Later `ontoolresult` notifications for calls the widget made with `callServerTool` do not. `mcpUI.execute` and `mcpUI.callTool` apply a later result only when it is the open record. Both share one unwrap: use `structuredContent` when present, then `data` when that object has a `data` object. That is the widget record. A successful write may also include `contextUpdate` (camelCase) for `app.updateModelContext`. Boot writes widget data into every `[data-mcp-text]` node after start and on each `onData`. Nested paths use dots (`hero.title`). On those same updates, `data-mcp-link-field` copies a string field into `data-mcp-link`, `data-mcp-src-field` copies an absolute `https:` URL into `img src`, `data-mcp-alt-field` copies a string into `img alt`, `data-mcp-html-field` copies sanitized rich text, and `data-mcp-list-field` on a `<template>` clones one copy per array item. Nested templates bind relative to the current item. A root `records` array clones the item card and sets `data-mcp-list-layout` to `empty`, `single`, `row`, or `carousel`. That automatic layout CSS is deprecated. Prefer a gem-owned controller. Presskits still uses it, and the behavior is unchanged. The editor writes `[data-mcp-field]` values only when `dataChanged` is true, so typing then blurring Save does not restore the opening record. `execute` fills blank `id` and `revision` from current widget data so hidden fields that have not bound yet do not wipe the record. There is no per-client protocol, sniffing, or host-specific metadata. Clients that cannot load the UI keep the structured tool result.
 
 ### Open a link
 
@@ -185,6 +185,7 @@ A click on `[data-mcp-link]` still opens the link and does not call a tool. A cl
 | `data-mcp-pressed-any` | Region token | Sets this control's `data-mcp-pressed` and `aria-pressed` when any pressed control in that region is pressed. Boot recomputes after a load, a toggle, a rollback, and a refresh. |
 | `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. List templates, empty copy, and forms for that paint are found inside this node first, then anywhere in the document that shares its `data-mcp-region` name. |
 | `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. Text and sanitized HTML binders inside it read that result. A list template, `[data-mcp-list-empty]` node, or `[data-mcp-form]` outside the load node matches when it has this name, or sits inside an element that does. Boot re-queries the name at paint time. |
+| `data-mcp-skip` | Presence-only | Boot ignores this element and its subtree: bind/paint (lists, text, pressed, regions, loads, refresh) and document click/submit/Enter delegation. No `preventDefault` and no tool calls. The skip follows the node if FlatPack `ensureMenuInBody` moves it, including onto `document.body`. `mcpUI` APIs still work. |
 
 `$record` is the current widget data from `mcpUI.data()`, including data that arrived after the HTML was rendered. `$item` is the current row from a `<template data-mcp-list-field>`. The path is one or more segments separated by dots. A segment starts with a letter or `_` and then uses letters, digits, or `_`. The whole string must be the reference. `$record.id` resolves. `id=$record.id`, `$record`, and `$record.id ` stay literal.
 
@@ -192,7 +193,7 @@ On `data-mcp-args`, a missing path does not call and does not send null. On a fo
 
 When the path is missing on `data-mcp-args`, or the tool call fails, `[data-mcp-status]` shows the error when that node exists. If it does not, boot writes a `role="alert"` `.mcp-ui-error` message next to the form or control. The text is assigned with `textContent`. A failed call restores the previous pressed attributes. The open record stays in place for `local` and for a named region.
 
-A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle. A list membership row uses `data-mcp-pressed-path="contains"` so each `list_lists` item and each `add_to_list` / `remove_from_list` result that includes a boolean `contains` sets pressed state. Use `data-mcp-call-pressed` for the remove tool. A result with no boolean `contains` leaves the current pressed attributes. After a refresh rebuild, a missing or null pressed-path value restores the previous pressed state for that item `id`. An explicit boolean always wins. Items with no id do not carry over. Those action payloads still do not replace the open record.
+A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle. A list membership row uses `data-mcp-pressed-path="contains"` so each `list_lists` item and each `add_to_list` / `remove_from_list` result that includes a boolean `contains` sets pressed state. Use `data-mcp-call-pressed` for the remove tool. A result with no boolean `contains` leaves the current pressed attributes. After a refresh rebuild, a missing or null pressed-path value restores the previous pressed state for that item `id`. An explicit boolean always wins. Items with no id do not carry over. That 0.13.5 pressed carry-over is deprecated in favor of a gem-owned controller. Presskits still uses it, and the behavior is unchanged. Those action payloads still do not replace the open record.
 
 `$item` works on every list template. `data-mcp-item-id` and expand-to-show stay on root `records` cards only.
 
@@ -266,7 +267,7 @@ A nested `<template data-mcp-list-field>` lives inside the row. Inner bindings r
 
 A list tool result `{ records: [ … ] }` paints one card per record only when the widget opts in. Put `<template data-mcp-list-field="records">` around the card, or put `data-mcp-list-field="records"` on the root child. A payload with a `records` key and no such mark still binds the packaged card as a single record.
 
-Empty `records` shows a host `[data-mcp-list-empty]` node when one exists, or “Nothing here yet.” Hidden empty copy matches `[data-mcp-list-empty][hidden]`. Boot sets `data-mcp-list-layout` only when that template's parent holds the template, the generated `[data-mcp-list-item]` rows, and `[data-mcp-list-empty]` copy. 3 or more items in that dedicated host become a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking (`flex-basis: min(260px, 80%)`), including on desktop. 2 items are a short row. 1 item is a single card. A parent that also holds a divider, form, or other controls is left stacked, so a picker menu does not lay out sideways. Nested lists such as credits stay ordinary lists. A hidden records template matches `[data-mcp-list-field="records"][hidden]`.
+Empty `records` shows a host `[data-mcp-list-empty]` node when one exists, or “Nothing here yet.” Hidden empty copy matches `[data-mcp-list-empty][hidden]`. Boot sets `data-mcp-list-layout` only when that template's parent holds the template, the generated `[data-mcp-list-item]` rows, and `[data-mcp-list-empty]` copy. Automatic `data-mcp-list-layout` is deprecated in favor of a gem-owned controller. Presskits still uses it. The 0.13.4 mixed-parent rule is unchanged. 3 or more items in that dedicated host become a horizontal scroll row (`data-mcp-list-layout="carousel"`) with the next card peeking (`flex-basis: min(260px, 80%)`), including on desktop. 2 items are a short row. 1 item is a single card. A parent that also holds a divider, form, or other controls is left stacked, so a picker menu does not lay out sideways. Nested lists such as credits stay ordinary lists. A hidden records template matches `[data-mcp-list-field="records"][hidden]`.
 
 The carousel rules in `widget.css` are a stopgap. Hosts with an explicit records template should wrap it in FlatPack::OverflowRow (v0.2.13). Gap uses `--overflow-row-gap` when present, otherwise `--mcp-ui-gap`.
 
@@ -340,6 +341,36 @@ config.widget_script_path = Rails.root.join("app/assets/builds/mcp_ui_widgets.js
 ```
 
 Include only controllers whose imports esbuild can bundle from disk. TipTap (`@tiptap/core`), ApexCharts, the Google Charts loader, remote search, and any controller `fetch()` still cannot run: the sandbox CSP has `connect-src 'none'`. Drag-reorder that only changes the DOM still runs. A PATCH to `orderable_url` or `reorder_url` does not. Send the new order on Save.
+
+### Gem-owned controllers in the card
+
+A gem such as lists keeps one web markup tree and its own Stimulus controller. The host bundles that controller into the same esbuild IIFE as FlatPack's dropdown, then points `configuration.widget_script_path` at the file. MCP UI inlines that file before `runtime.js` and `boot.js`.
+
+Card mode is `window.mcpUI` being present. Do not sniff the host or the client.
+
+Wait until the runtime is usable, then connect. Boot sets `data-mcp-ui-ready` on `document.documentElement` and dispatches `mcp-ui:ready` on `document` exactly once, after `mcpUI.start()` finishes initializing.
+
+```javascript
+function whenMcpReady(connect) {
+	if (window.mcpUI && document.documentElement.hasAttribute("data-mcp-ui-ready")) {
+		connect()
+		return
+	}
+	document.addEventListener("mcp-ui:ready", connect, { once: true })
+}
+```
+
+`window.mcpUI.data()` is the current open record. It includes `id` when the widget has one. It follows the 0.13.1 rule: a tool result replaces it only when that result is the same record. Read it. Do not mutate it.
+
+Call tools through `mcpUI.callTool`. Do not `fetch`, post a form, or send a CSRF token. The iframe CSP does not allow those requests.
+
+```javascript
+const payload = await window.mcpUI.callTool("list_lists", { id: window.mcpUI.data().id }, { applyRecord: false })
+```
+
+That promise resolves to `structuredContent`. It rejects with a real `Error` whose `.message` is the user-facing text boot would show, including `isError` results, transport errors, and `Unknown action: <name>` for an alias or tool that is not in the widget `actions` map. The server still authorizes the mapped tool. Build DOM from the payload with `textContent` or `cloneNode`. Never assign `innerHTML`.
+
+Put `data-mcp-skip` on the gem root, and on a FlatPack menu panel that `ensureMenuInBody` may move to `document.body`. The attribute is presence-only. Boot does not bind that subtree and does not handle clicks or submits inside it. `mcpUI.callTool` still runs.
 
 ### Structured save fields
 

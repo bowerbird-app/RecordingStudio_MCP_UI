@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-09
+
+### Added
+- Gem-owned Stimulus controllers can run in the MCP card. The host still bundles them through `widget_script_path` (esbuild IIFE), the same way FlatPack's dropdown is bundled today.
+- After `mcpUI.start()` finishes initializing, boot sets `data-mcp-ui-ready` on `document.documentElement` and dispatches `mcp-ui:ready` on `document` exactly once. A controller that connects later can read the attribute.
+- `data-mcp-skip` (presence-only) tells boot to ignore that element and its subtree for bind/paint and for document click/submit/Enter delegation. The skip follows the node if FlatPack `ensureMenuInBody` moves it, including onto `document.body`. `mcpUI` APIs still run.
+- `mcpUI.callTool` always rejects with a real `Error` whose `.message` is the user-facing text boot would show. Unknown aliases still reject with `Unknown action: <name>` and send no `tools/call`.
+
+### Deprecated
+- Automatic `[data-mcp-list-layout]` CSS. Prefer a gem-owned controller. Presskits still uses it. The 0.13.4 mixed-parent rule is unchanged.
+- The 0.13.5 pressed-state carry-over across a list refresh. Prefer a gem-owned controller. Presskits still uses it. The behavior is unchanged.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. 0.13.1–0.13.5 call, form, region, layout, and pressed rules are unchanged.
+- Controllers wait for `window.mcpUI` plus `data-mcp-ui-ready`, or for `mcp-ui:ready`. They call `await window.mcpUI.callTool(alias, payload, { applyRecord: false })`, read `window.mcpUI.data()` for the open record, and mark their root (and any moved menu panel) with `data-mcp-skip`.
+- Do not `fetch` or post forms in the card. Build DOM with `textContent` or `cloneNode`.
+
 ## [0.13.5] - 2026-12-09
 
 ### Fixed
@@ -354,7 +371,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.5...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.2...v0.13.3

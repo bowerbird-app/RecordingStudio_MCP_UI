@@ -186,7 +186,12 @@ function makeWindow(config, root, listeners) {
       addEventListener(type, fn) {
         (listeners[type] = listeners[type] || []).push(fn);
       },
-      dispatchEvent() { return true; },
+      dispatchEvent(event) {
+        (listeners.dispatched = listeners.dispatched || []).push(event);
+        const type = event && event.type;
+        if (type) (listeners[type] || []).forEach((fn) => fn(event));
+        return true;
+      },
       createElement(tag) { return el(tag); }
     },
     CustomEvent: class CustomEvent {
@@ -257,6 +262,7 @@ async function startWidget(options) {
   };
   if (options.decorate) options.decorate(parts);
   const windowLike = makeWindow(config, parts.root, listeners);
+  if (options.afterWindow) options.afterWindow(windowLike, parts);
   attachMockHost(windowLike, {
     hostContext: options.hostContext || {
       displayMode: "inline",
@@ -1218,4 +1224,150 @@ test("an error with no status element is visible and escaped", async () => {
   assert.equal(node.textContent, "<img src=x onerror=alert(1)>");
   assert.equal(node.children.length, 0);
   assert.equal(node.getAttribute("hidden"), null);
+});
+
+test("boot signals ready once after window.mcpUI exists", async () => {
+  const widget = await startWidget();
+  assert.equal(typeof widget.ctx.mcpUI.callTool, "function");
+  assert.equal(widget.ctx.document.documentElement.getAttribute("data-mcp-ui-ready"), "");
+  const ready = (widget.listeners.dispatched || []).filter((event) => event && event.type === "mcp-ui:ready");
+  assert.equal(ready.length, 1);
+  await widget.ctx.mcpUI.applyData({ id: "proj-1", title: "Later" });
+  await flush();
+  assert.equal((widget.listeners.dispatched || []).filter((event) => event && event.type === "mcp-ui:ready").length, 1);
+});
+
+test("data() is the open record and follows the 0.13.1 replace rule", async () => {
+  const widget = await startWidget({
+    actions: { pin: "projects.pin", lists: "projects.lists", save: "projects.update" },
+    onToolCall(params) {
+      if (params.name === "projects.lists") return { lists: [{ id: "starred" }] };
+      if (params.name === "projects.update") return { id: "proj-1", title: "Saved" };
+      return { ok: true, pressed: true, data: { id: "proj-1", title: "Beach", pin_label: "Pinned", pressed: true } };
+    }
+  });
+  const record = widget.ctx.mcpUI.data();
+  assert.equal(record.id, "proj-1");
+  assert.equal(record.title, "Beach");
+  await widget.ctx.mcpUI.callTool("lists", { id: "proj-1" }, { applyRecord: false });
+  assert.equal(widget.ctx.mcpUI.data().id, "proj-1");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+  await widget.ctx.mcpUI.callTool("save", { id: "proj-1", title: "Saved" });
+  assert.equal(widget.ctx.mcpUI.data().id, "proj-1");
+  assert.equal(widget.ctx.mcpUI.data().title, "Saved");
+});
+
+test("a controller callTool resolves structuredContent and rejects an unregistered alias", async () => {
+  const widget = await startWidget();
+  const payload = await widget.ctx.mcpUI.callTool("pin", { id: "proj-1" }, { applyRecord: false });
+  assert.equal(payload.ok, true);
+  assert.equal(payload.data.pressed, true);
+  await assert.rejects(
+    () => widget.ctx.mcpUI.callTool("projects.destroy", { id: "proj-1" }),
+    (error) => {
+      assert.equal(error.name, "Error");
+      assert.equal(error.message, "Unknown action: projects.destroy");
+      return true;
+    }
+  );
+  assert.equal(widget.calls.some((params) => params.name === "projects.destroy"), false);
+});
+
+test("callTool rejects isError and transport failures as Error with showCallError text", async () => {
+  const failed = await startWidget({
+    onToolCall() {
+      return {
+        isError: true,
+        content: [{ type: "text", text: "List is full" }],
+        structuredContent: { error: "List is full", token: "secret-xyz", errors: { id: "proj-1" } }
+      };
+    }
+  });
+  await assert.rejects(
+    () => failed.ctx.mcpUI.callTool("pin", { id: "proj-1" }, { applyRecord: false }),
+    (error) => {
+      assert.equal(error.name, "Error");
+      assert.equal(error.message, "List is full");
+      assert.equal(String(error.message).indexOf("secret-xyz"), -1);
+      assert.equal(String(error.stack || "").indexOf("secret-xyz"), -1);
+      return true;
+    }
+  );
+  fire(failed.listeners, "click", failed.parts.pin);
+  await flush();
+  assert.equal(failed.parts.status ? failed.parts.status.textContent : queryAll(failed.parts.root, "[data-mcp-call-error]")[0].textContent, "List is full");
+
+  const windowLike = makeWindow({
+    widgetId: "projects.preview",
+    actions: { pin: "projects.pin" },
+    data: { id: "proj-1", title: "Beach" }
+  }, card().root, {});
+  const ctx = load(windowLike);
+  await flush();
+  await assert.rejects(() => ctx.mcpUI.callTool("pin", {}), (error) => {
+    assert.equal(error.name, "Error");
+    assert.equal(error.message, "No action transport");
+    return true;
+  });
+});
+
+test("data-mcp-skip blocks bind, click, and submit inside it, including a body-level menu", async () => {
+  const widget = await startWidget({
+    decorate(parts) {
+      parts.skip = el("div", { "data-mcp-skip": "" });
+      parts.skipTitle = el("span", { "data-mcp-text": "title", text: "Keep skip" });
+      parts.skipPin = el("button", {
+        type: "button",
+        "data-mcp-call": "projects.pin",
+        "data-mcp-args": JSON.stringify({ id: "proj-1" })
+      });
+      parts.skipForm = el("form", { "data-mcp-form": "projects.note" });
+      parts.skipField = el("input", { type: "text", name: "note", "data-mcp-field": "", value: "inside" });
+      parts.skipSubmit = el("button", { type: "submit" });
+      parts.skipForm.appendChild(parts.skipField);
+      parts.skipForm.appendChild(parts.skipSubmit);
+      parts.skip.appendChild(parts.skipTitle);
+      parts.skip.appendChild(parts.skipPin);
+      parts.skip.appendChild(parts.skipForm);
+      parts.root.appendChild(parts.skip);
+      parts.outside = el("span", { "data-mcp-text": "title", text: "old" });
+      parts.root.appendChild(parts.outside);
+    }
+  });
+  assert.equal(widget.parts.skipTitle.textContent, "Keep skip");
+  assert.equal(widget.parts.outside.textContent, "Beach");
+  const skipClick = fire(widget.listeners, "click", widget.parts.skipPin);
+  assert.equal(skipClick.prevented, false);
+  const skipSubmit = fire(widget.listeners, "submit", widget.parts.skipForm);
+  assert.equal(skipSubmit.prevented, false);
+  await flush();
+  assert.equal(widget.calls.length, 0);
+
+  const menu = el("div", { "data-mcp-skip": "" });
+  const menuPin = el("button", {
+    type: "button",
+    "data-mcp-call": "projects.pin",
+    "data-mcp-args": JSON.stringify({ id: "proj-1" })
+  });
+  menu.appendChild(menuPin);
+  widget.ctx.document.body.appendChild(menu);
+  const moved = fire(widget.listeners, "click", menuPin);
+  assert.equal(moved.prevented, false);
+  const detached = el("div", { "data-mcp-skip": "" });
+  const detachedPin = el("button", {
+    type: "button",
+    "data-mcp-call": "projects.pin",
+    "data-mcp-args": JSON.stringify({ id: "proj-1" })
+  });
+  detached.appendChild(detachedPin);
+  widget.ctx.document.body.appendChild(detached);
+  const bodyClick = fire(widget.listeners, "click", detachedPin);
+  assert.equal(bodyClick.prevented, false);
+  await flush();
+  assert.equal(widget.calls.length, 0);
+
+  const outsideClick = fire(widget.listeners, "click", widget.parts.pin);
+  assert.equal(outsideClick.prevented, true);
+  await flush();
+  assert.equal(widget.calls.length, 1);
 });
