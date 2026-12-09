@@ -49,3 +49,5 @@ module Dummy
     config.generators.system_tests = nil
   end
 end
+
+require_relative "../widget_route_engine/lib/widget_route_engine/engine"

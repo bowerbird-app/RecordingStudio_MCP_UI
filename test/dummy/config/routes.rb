@@ -14,6 +14,8 @@ Rails.application.routes.draw do
   mount RecordingStudioSiteSettings::Engine, at: "/recording_studio_site_settings"
   mount RecordingStudioRootSwitchable::Engine, at: "/recording_studio_root_switchable"
   mount RecordingStudioUser::Engine, at: "/account", as: :recording_studio_users
+  mount WidgetRouteEngine::Engine, at: "/widget-routes", as: :widget_routes
+  mount WidgetRouteEngine::Engine, at: "/widget-routes-alt", as: :widget_routes_alt
 
   get "/.well-known/oauth-authorization-server",
       to: "recording_studio_oauth/oauth_discoveries#authorization_server",

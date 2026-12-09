@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.0"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.16.0"
 ```
 
 ```bash
@@ -66,6 +66,12 @@ RecordingStudio::MCP_UI.available?("presskits.editor", access_grant: grant, api:
 ```
 
 `register` / `find` / `list` never instantiate the component. The registry is in-memory. Duplicate ids fail unless the contract is identical (reload-safe). Lookup metadata never includes record data. Registering a widget does not grant API access.
+
+## Route helpers in widget HTML
+
+`render` and `package` build the widget with the host application's route set. A partial can call a mounted engine proxy, and the path includes that mount prefix. An engine mounted at `/lists` as `recording_studio_lists` is `recording_studio_lists.some_path` in the partial, the same call a normal host view makes. Main app helpers such as `root_path` work too. There is no setting for this.
+
+The helper only writes the URL into the HTML. The widget must not fetch or submit it. CSP and `mcpUI.openLink` stay as they are.
 
 ## First read-only widget
 

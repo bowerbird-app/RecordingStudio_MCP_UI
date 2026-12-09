@@ -15,6 +15,19 @@ module RecordingStudio
         view_context.render(component)
       end
 
+      # ActionController::Base builds its view context with no host route set, so
+      # mounted engine proxies are missing. A subclass created after boot receives
+      # that route set, and each proxy keeps its mount prefix. Include the helpers
+      # when the host did not, so the view context is built from the same route set.
+      def self.widget_controller
+        @widget_controller ||= Class.new(ActionController::Base).tap do |controller|
+          routes = Rails.application.routes
+          next if controller.respond_to?(:_routes) && controller._routes.equal?(routes)
+
+          controller.include(routes.url_helpers)
+        end
+      end
+
       private
 
       def instantiate(data, component_options)
@@ -24,7 +37,7 @@ module RecordingStudio
       end
 
       def view_context
-        controller = ActionController::Base.new
+        controller = self.class.widget_controller.new
         controller.request ||= ActionDispatch::TestRequest.create
         controller.view_context
       end
