@@ -2212,6 +2212,46 @@ function listButton(row) {
   return row.querySelectorAll("[data-mcp-call]")[0];
 }
 
+function listRecord(item) {
+  const row = { id: item.id, name: item.name };
+  if (!Object.prototype.hasOwnProperty.call(item, "contains")) return row;
+  row.contains = item.contains;
+  return row;
+}
+
+async function startListPicker(options) {
+  options = options || {};
+  const picker = createElement("div");
+  picker.setAttribute("data-mcp-load", "list_lists");
+  picker.setAttribute("data-mcp-region", "lists");
+  picker.setAttribute("data-mcp-args", "{}");
+  const parts = listMenu("lists", options.menu);
+  if (options.inside) picker.appendChild(parts.menu);
+  const title = textNode("title", "Beach");
+  const calls = [];
+  const listeners = {};
+  const windowLike = bindingWindow(
+    {
+      widgetId: "projects.preview",
+      actions: listPickerActions(),
+      data: { id: "proj-1", title: "Beach" }
+    },
+    [title, picker],
+    { listeners }
+  );
+  if (!options.inside) windowLike.document.body.appendChild(parts.menu);
+  attachMockHost(windowLike, {
+    onToolCall(params) {
+      calls.push(params);
+      return options.onToolCall(params, calls);
+    }
+  });
+  const ctx = loadEngine(windowLike, { sdk: true });
+  await flush();
+  await flush();
+  return { picker, parts, title, calls, listeners, windowLike, ctx };
+}
+
 test("a records template in a mixed menu stays stacked while a dedicated host keeps its layout", async () => {
   const picker = createElement("div");
   picker.setAttribute("data-mcp-load", "list_lists");
@@ -2498,5 +2538,110 @@ test("a load still paints a records template inside the load node", async () => 
   assert.equal(listItems(region).length, 1);
   assert.equal(listItems(region)[0].querySelectorAll("[data-mcp-text]")[0].textContent, "Inside");
   assert.equal(listItems(decoy.menu).length, 0);
+});
+
+test("refresh keeps pressed when contains is missing or null", async () => {
+  const lists = [
+    { id: "one", name: "Saved", contains: false },
+    { id: "two", name: "Later", contains: false }
+  ];
+  const widget = await startListPicker({
+    onToolCall(params) {
+      if (params.name === "list_lists") {
+        return { ok: true, data: { records: lists.map(listRecord) } };
+      }
+      const item = lists.find((row) => row.id === params.arguments.list_id);
+      if (item) {
+        delete item.contains;
+        if (item.id === "two") item.contains = null;
+      }
+      return { ok: true, data: { list_id: params.arguments.list_id, contains: true } };
+    }
+  });
+  dispatchClick(widget.listeners, listButton(listItems(widget.parts.menu)[0]));
+  await flush();
+  await flush();
+  dispatchClick(widget.listeners, listButton(listItems(widget.parts.menu)[1]));
+  await flush();
+  await flush();
+  const rows = listItems(widget.parts.menu);
+  assert.equal(listButton(rows[0]).getAttribute("data-mcp-pressed"), "true");
+  assert.equal(listButton(rows[1]).getAttribute("aria-pressed"), "true");
+  assert.equal(widget.ctx.mcpUI.data().title, "Beach");
+});
+
+test("refresh with contains false unpresses", async () => {
+  const lists = [{ id: "one", name: "Saved", contains: false }];
+  const widget = await startListPicker({
+    onToolCall(params) {
+      if (params.name === "list_lists") {
+        return { ok: true, data: { records: lists.map(listRecord) } };
+      }
+      lists[0].contains = false;
+      return { ok: true, data: { list_id: params.arguments.list_id, contains: true } };
+    }
+  });
+  dispatchClick(widget.listeners, listButton(listItems(widget.parts.menu)[0]));
+  await flush();
+  await flush();
+  const button = listButton(listItems(widget.parts.menu)[0]);
+  assert.equal(button.getAttribute("data-mcp-pressed"), "false");
+  dispatchClick(widget.listeners, button);
+  await flush();
+  await flush();
+  assert.equal(widget.calls.some((call) => call.name === "add_to_list"), true);
+  assert.equal(widget.calls.filter((call) => call.name === "add_to_list").length, 2);
+});
+
+test("refresh does not carry pressed without an item id", async () => {
+  const lists = [{ name: "Saved", contains: true }];
+  const widget = await startListPicker({
+    menu: { refresh: false },
+    onToolCall(params) {
+      if (params.name === "list_lists") {
+        return { ok: true, data: { records: lists.map((item) => ({ name: item.name, contains: item.contains })) } };
+      }
+      return { ok: true, data: { ok: true } };
+    }
+  });
+  const refresher = createElement("button");
+  refresher.setAttribute("type", "button");
+  refresher.setAttribute("data-mcp-call", "create_list");
+  refresher.setAttribute("data-mcp-args", "{}");
+  refresher.setAttribute("data-mcp-result", "local");
+  refresher.setAttribute("data-mcp-refresh", "lists");
+  widget.parts.menu.appendChild(refresher);
+  assert.equal(listButton(listItems(widget.parts.menu)[0]).getAttribute("data-mcp-pressed"), "true");
+  lists[0] = { name: "Saved" };
+  dispatchClick(widget.listeners, refresher);
+  await flush();
+  await flush();
+  assert.equal(listButton(listItems(widget.parts.menu)[0]).getAttribute("data-mcp-pressed"), "false");
+});
+
+test("refresh keeps pressed in a moved menu when contains is missing", async () => {
+  const lists = [{ id: "one", name: "Saved", contains: false }];
+  const widget = await startListPicker({
+    inside: true,
+    onToolCall(params) {
+      if (params.name === "list_lists") {
+        return { ok: true, data: { records: lists.map(listRecord) } };
+      }
+      delete lists[0].contains;
+      return { ok: true, data: { list_id: params.arguments.list_id, contains: true } };
+    }
+  });
+  widget.windowLike.document.body.appendChild(widget.parts.menu);
+  dispatchClick(widget.listeners, listButton(listItems(widget.parts.menu)[0]));
+  await flush();
+  await flush();
+  const button = listButton(listItems(widget.parts.menu)[0]);
+  assert.equal(button.getAttribute("data-mcp-pressed"), "true");
+  dispatchClick(widget.listeners, button);
+  await flush();
+  await flush();
+  assert.equal(widget.calls.some((call) => call.name === "remove_from_list"), true);
+  assert.equal(listButton(listItems(widget.parts.menu)[0]).getAttribute("aria-pressed"), "true");
+  assert.equal(widget.title.textContent, "Beach");
 });
 

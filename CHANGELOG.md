@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5] - 2026-12-09
+
+### Fixed
+- A list refresh no longer drops pressed state. Before `bindList` rebuilds rows, boot remembers each generated row's pressed attributes by item `id` (or `data-mcp-item-id`). After the rebuild, a missing or null pressed-path value restores that state. An explicit `true` or `false` always wins, so `false` still unpresses. Rows with no id do not carry over. The same rule applies to every `data-mcp-pressed-path`, including a menu matched by region name.
+- `data-mcp-reset-on-success` on `data-mcp-form` calls `form.reset()` after a successful submit, then closes the nearest enclosing `<details>` if one exists. An error leaves the fields and the 0.13.2 visible error in place. The attribute is presence-only.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. 0.13.1–0.13.4 call, form, region, layout, and pressed rules are unchanged.
+- Membership toggles that refresh `list_lists` after `add_to_list` keep the check mark when the refreshed item omits `contains`. Put an `id` on each list item.
+- Add `data-mcp-reset-on-success` on a create form to clear it and close its `<details>` after a successful call. Omit the attribute to keep today's fields.
+
 ## [0.13.4] - 2026-12-08
 
 ### Fixed
@@ -343,7 +354,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.5...HEAD
+[0.13.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.1...v0.13.2

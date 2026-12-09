@@ -69,6 +69,8 @@ function el(tag, attrs) {
       node.children = [];
       node._text = value == null ? "" : String(value);
     },
+    defaultValue: "",
+    open: false,
     getAttribute(name) {
       return Object.prototype.hasOwnProperty.call(node.attrs, name) ? node.attrs[name] : null;
     },
@@ -111,9 +113,23 @@ function el(tag, attrs) {
   node.classList = classList(node.classNames);
   Object.keys(attrs || {}).forEach((name) => {
     if (name === "text") node.textContent = attrs[name];
-    else if (name === "value") node.value = attrs[name];
-    else node.setAttribute(name, attrs[name]);
+    else if (name === "value") {
+      node.value = attrs[name];
+      node.defaultValue = attrs[name];
+    } else node.setAttribute(name, attrs[name]);
   });
+  if (node.tagName === "FORM") {
+    node.reset = function () {
+      function walk(current) {
+        (current.children || []).forEach((child) => {
+          if (child.nodeType !== 1) return;
+          if (Object.prototype.hasOwnProperty.call(child, "value")) child.value = child.defaultValue;
+          walk(child);
+        });
+      }
+      walk(node);
+    };
+  }
   return node;
 }
 
@@ -1100,6 +1116,90 @@ test("data-mcp-args with a missing path still refuses and does not send null", a
   await flush();
   assert.equal(widget.calls.length, 0);
   assert.equal(widget.parts.pin.getAttribute("data-mcp-pressed"), "false");
+});
+
+test("reset-on-success clears fields and closes details", async () => {
+  const widget = await startWidget({
+    actions: Object.assign({ group: "projects.group" }, ACTIONS),
+    onToolCall() { return { ok: true, data: { ok: true } }; },
+    decorate(parts) {
+      parts.details = el("details");
+      parts.details.open = true;
+      parts.groupForm = el("form", {
+        "data-mcp-form": "projects.group",
+        "data-mcp-result": "local",
+        "data-mcp-reset-on-success": ""
+      });
+      parts.groupName = el("input", { type: "text", name: "name", "data-mcp-field": "", value: "" });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupName);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.details.appendChild(parts.groupForm);
+      parts.root.appendChild(parts.details);
+    }
+  });
+  widget.parts.groupName.value = "East";
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.parts.groupName.value, "");
+  assert.equal(widget.parts.details.open, false);
+});
+
+test("reset-on-success does not reset on error", async () => {
+  const widget = await startWidget({
+    actions: Object.assign({ group: "projects.group" }, ACTIONS),
+    onToolCall() {
+      return { isError: true, content: [{ type: "text", text: "nope" }] };
+    },
+    decorate(parts) {
+      parts.details = el("details");
+      parts.details.open = true;
+      parts.groupForm = el("form", {
+        "data-mcp-form": "projects.group",
+        "data-mcp-result": "local",
+        "data-mcp-reset-on-success": ""
+      });
+      parts.groupName = el("input", { type: "text", name: "name", "data-mcp-field": "", value: "" });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupName);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.details.appendChild(parts.groupForm);
+      parts.root.appendChild(parts.details);
+    }
+  });
+  widget.parts.groupName.value = "East";
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(widget.parts.groupName.value, "East");
+  assert.equal(widget.parts.details.open, true);
+  const alerts = queryAll(widget.parts.root, "[data-mcp-call-error]");
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].textContent, "nope");
+});
+
+test("a successful form without reset-on-success keeps fields", async () => {
+  const widget = await startWidget({
+    actions: Object.assign({ group: "projects.group" }, ACTIONS),
+    onToolCall() { return { ok: true, data: { ok: true } }; },
+    decorate(parts) {
+      parts.details = el("details");
+      parts.details.open = true;
+      parts.groupForm = el("form", { "data-mcp-form": "projects.group", "data-mcp-result": "local" });
+      parts.groupName = el("input", { type: "text", name: "name", "data-mcp-field": "", value: "" });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupName);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.details.appendChild(parts.groupForm);
+      parts.root.appendChild(parts.details);
+    }
+  });
+  widget.parts.groupName.value = "East";
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.parts.groupName.value, "East");
+  assert.equal(widget.parts.details.open, true);
 });
 
 test("an error with no status element is visible and escaped", async () => {

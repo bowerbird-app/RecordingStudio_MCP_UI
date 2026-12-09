@@ -471,10 +471,66 @@
     }
   }
 
+  function generatedRows(template) {
+    var rows = [];
+    var node = template ? template.nextSibling : null;
+    while (node && node.getAttribute && node.getAttribute("data-mcp-list-item") != null) {
+      rows.push(node);
+      node = node.nextSibling;
+    }
+    return rows;
+  }
+
+  function rowItemId(row) {
+    var item = row && (row._mcpItem || row._mcpRow);
+    if (item && typeof item === "object" && !Array.isArray(item) && item.id != null && String(item.id) !== "") {
+      return String(item.id);
+    }
+    if (row && row.getAttribute) {
+      var marked = row.getAttribute("data-mcp-item-id");
+      if (marked) return marked;
+    }
+    return "";
+  }
+
+  function snapshotPressed(template) {
+    var remembered = {};
+    generatedRows(template).forEach(function (row) {
+      var id = rowItemId(row);
+      if (!id) return;
+      var states = {};
+      collect(row, "data-mcp-pressed-path").forEach(function (node) {
+        var path = pressedPath(node);
+        if (!path) return;
+        states[path] = pressedOn(node);
+      });
+      remembered[id] = states;
+    });
+    return remembered;
+  }
+
+  function restorePressedRows(template, remembered) {
+    if (!remembered) return;
+    generatedRows(template).forEach(function (row) {
+      var id = rowItemId(row);
+      if (!id) return;
+      var states = remembered[id];
+      if (!states) return;
+      var item = row._mcpItem || row._mcpRow || {};
+      collect(row, "data-mcp-pressed-path").forEach(function (node) {
+        var path = pressedPath(node);
+        if (!path || !Object.prototype.hasOwnProperty.call(states, path)) return;
+        if (booleanAt(item, path) === true || booleanAt(item, path) === false) return;
+        applyPressed(node, states[path]);
+      });
+    });
+  }
+
   function bindList(template, data) {
     var parent = template.parentNode;
     if (!parent) return;
     var records = isRecordsCollection(template);
+    var remembered = snapshotPressed(template);
     clearGenerated(template);
     if (records) clearEmpty(template, parent);
     var items = ownValue(data, collectionField(template));
@@ -487,6 +543,7 @@
     }
     if (records && tagNameOf(template) !== "template") setHidden(template, true);
     var count = appendClones(template, parent, items, records);
+    restorePressedRows(template, remembered);
     if (records) {
       layoutCollection(parent, template, count);
       if (count === 0) paintEmpty(template, parent);
@@ -1029,12 +1086,21 @@
     }).then(function (payload) {
       if (mode !== "replace") paintResult(mode, payload);
       refreshLoads(refresh.tokens);
+      resetFormOnSuccess(form);
     }).catch(function (error) {
       showCallError(errorText(error), form);
     }).then(function () {
       form.removeAttribute("data-mcp-form-busy");
       setFormBusy(form, false);
     });
+  }
+
+  function resetFormOnSuccess(form) {
+    if (!form || form.getAttribute("data-mcp-reset-on-success") == null) return;
+    if (typeof form.reset === "function") form.reset();
+    if (typeof form.closest !== "function") return;
+    var details = form.closest("details");
+    if (details) details.open = false;
   }
 
   function restorePressed(button, pressed, aria) {
