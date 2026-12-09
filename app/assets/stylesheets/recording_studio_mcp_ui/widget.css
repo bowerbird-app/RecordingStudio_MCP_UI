@@ -205,7 +205,10 @@ form[data-mcp-form][hidden],
 .is-dirty [data-mcp-save] { box-shadow: 0 0 0 2px var(--mcp-ui-save-accent-color); }
 
 /* Stopgap until hosts with an explicit records template can wrap it in
-   FlatPack::OverflowRow (v0.2.13). Do not treat this as the long-term carousel. */
+   FlatPack::OverflowRow (v0.2.13). Do not treat this as the long-term carousel.
+   Boot sets data-mcp-list-layout only when the template's parent holds the
+   records template, [data-mcp-list-item] rows, and [data-mcp-list-empty] copy.
+   A menu that also holds a divider or create form is left stacked. */
 [data-mcp-list-layout] {
   display: flex;
   flex-direction: row;

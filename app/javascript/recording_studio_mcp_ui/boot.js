@@ -380,8 +380,30 @@
     return "empty";
   }
 
-  function layoutCollection(host, count) {
+  function collectionOwnChild(node, template) {
+    if (!node || node.nodeType !== 1) return true;
+    if (node === template) return true;
+    if (!node.getAttribute) return false;
+    return node.getAttribute("data-mcp-list-item") != null ||
+      node.getAttribute("data-mcp-list-empty") != null;
+  }
+
+  function collectionOnlyHost(host, template) {
+    if (!host) return false;
+    var kids = childList(host);
+    var i;
+    for (i = 0; i < kids.length; i++) {
+      if (!collectionOwnChild(kids[i], template)) return false;
+    }
+    return true;
+  }
+
+  function layoutCollection(host, template, count) {
     if (!host || !host.setAttribute) return;
+    if (!collectionOnlyHost(host, template)) {
+      clearCollectionLayout(host);
+      return;
+    }
     host.setAttribute("data-mcp-list-layout", layoutCount(count));
   }
 
@@ -466,7 +488,7 @@
     if (records && tagNameOf(template) !== "template") setHidden(template, true);
     var count = appendClones(template, parent, items, records);
     if (records) {
-      layoutCollection(parent, count);
+      layoutCollection(parent, template, count);
       if (count === 0) paintEmpty(template, parent);
     }
   }
