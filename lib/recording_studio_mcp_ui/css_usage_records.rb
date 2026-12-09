@@ -20,6 +20,7 @@ module RecordingStudio
         data-mcp-call-error
         data-mcp-call-pressed
         data-mcp-form
+        data-mcp-form-close
         data-mcp-pressed
         data-mcp-pressed-any
         data-mcp-pressed-class

@@ -1050,6 +1050,50 @@
     if (form.removeAttribute) form.removeAttribute("hidden");
   }
 
+  var fullscreenForms = [];
+
+  function rememberFullscreenForm(form) {
+    if (!form) return;
+    var i;
+    for (i = 0; i < fullscreenForms.length; i++) {
+      if (fullscreenForms[i] === form) return;
+    }
+    fullscreenForms.push(form);
+  }
+
+  function forgetFullscreenForm(form) {
+    var i;
+    for (i = fullscreenForms.length - 1; i >= 0; i--) {
+      if (fullscreenForms[i] === form) fullscreenForms.splice(i, 1);
+    }
+  }
+
+  function conceal(form) {
+    if (!form) return;
+    form.hidden = true;
+    if (form.setAttribute) form.setAttribute("hidden", "hidden");
+    forgetFullscreenForm(form);
+  }
+
+  function returnInlineIfFullscreen() {
+    if (!root.mcpUI || typeof root.mcpUI.displayMode !== "function") return;
+    if (root.mcpUI.displayMode() !== "fullscreen") return;
+    if (typeof root.mcpUI.requestDisplayMode === "function") {
+      root.mcpUI.requestDisplayMode("inline");
+    }
+  }
+
+  function closeForm(form) {
+    conceal(form);
+    returnInlineIfFullscreen();
+  }
+
+  function hideFullscreenForms() {
+    var forms = fullscreenForms.slice();
+    var i;
+    for (i = 0; i < forms.length; i++) conceal(forms[i]);
+  }
+
   function formControls(form) {
     var buttons = form.querySelectorAll ? form.querySelectorAll("button") : [];
     var inputs = form.querySelectorAll ? form.querySelectorAll("input") : [];
@@ -1106,6 +1150,7 @@
       if (mode !== "replace") paintResult(mode, payload);
       refreshLoads(refresh.tokens);
       resetFormOnSuccess(form);
+      closeFormOnSuccess(form);
     }).catch(function (error) {
       showCallError(errorText(error), form);
     }).then(function () {
@@ -1120,6 +1165,11 @@
     if (typeof form.closest !== "function") return;
     var details = form.closest("details");
     if (details) details.open = false;
+  }
+
+  function closeFormOnSuccess(form) {
+    if (!form || form.getAttribute("data-mcp-close-on-success") == null) return;
+    closeForm(form);
   }
 
   function restorePressed(button, pressed, aria) {
@@ -1226,8 +1276,13 @@
     var request = typeof root.mcpUI.requestDisplayMode === "function"
       ? root.mcpUI.requestDisplayMode("fullscreen")
       : Promise.resolve({ mode: "inline" });
-    Promise.resolve(request).then(function () {
+    Promise.resolve(request).then(function (result) {
       reveal(form);
+      if (!result || result.mode !== "fullscreen") return;
+      rememberFullscreenForm(form);
+      if (typeof root.mcpUI.displayMode === "function" && root.mcpUI.displayMode() === "inline") {
+        conceal(form);
+      }
     }).catch(function () {
       reveal(form);
     });
@@ -1250,6 +1305,12 @@
     if (call) {
       if (event.preventDefault) event.preventDefault();
       callButton(call);
+      return;
+    }
+    var closer = target.closest("[data-mcp-form-close]");
+    if (closer) {
+      if (event.preventDefault) event.preventDefault();
+      closeForm(formFor(closer.getAttribute("data-mcp-form-close")));
       return;
     }
     var marked = target.closest("[data-mcp-form]");
@@ -1394,7 +1455,10 @@
     });
     if (typeof root.mcpUI.onDisplayMode === "function") {
       root.mcpUI.onDisplayMode(function (mode) {
-        if (mode === "inline") restoreCollection();
+        if (mode === "inline") {
+          hideFullscreenForms();
+          restoreCollection();
+        }
       });
     }
     root.mcpUI.start().then(function () {
