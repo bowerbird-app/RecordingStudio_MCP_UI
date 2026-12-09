@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-09
+
+### Added
+- `data-mcp-close-on-success` on a `data-mcp-form` hides the form after a successful submit and, if the card is fullscreen, requests `inline`. An error leaves the fields, the 0.13.2 visible error, and the display mode in place. Works with or without `data-mcp-reset-on-success`.
+- `data-mcp-form-close="<token>"` on a button hides that form and returns to inline when fullscreen. No tool call.
+- When the host returns to inline (`onDisplayMode`), boot hides any form that `openForm` revealed while going fullscreen. Forms opened inline stay until close or success.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. 0.13.1–0.14.0 call, form, skip, ready, and `callTool` error rules are unchanged.
+- Put `data-mcp-form` on the existing web contact (or other) form partial, plus `hidden`, `data-mcp-close-on-success`, and a `data-mcp-form-close` button. A non-form control with the same token opens it. If the host has no fullscreen, the form still opens inline.
+- Do not copy the form into the card. Reuse the gem's web partial with the bridge attributes.
+
 ## [0.14.0] - 2026-12-09
 
 ### Added
@@ -371,7 +383,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.3...v0.13.4

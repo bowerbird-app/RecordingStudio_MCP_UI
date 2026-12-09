@@ -106,6 +106,7 @@ class CssUsageTest < Minitest::Test
       [data-mcp-call] { cursor: pointer; }
       [data-mcp-call-error] { color: red; }
       [data-mcp-form] { display: block; }
+      [data-mcp-form-close] { cursor: pointer; }
       [data-mcp-pressed] { box-shadow: none; }
       [aria-pressed] { cursor: pointer; }
       [data-mcp-pressed-show] { display: none; }
@@ -143,6 +144,7 @@ class CssUsageTest < Minitest::Test
     assert_includes filtered, "[data-mcp-call]"
     assert_includes filtered, "[data-mcp-call-error]"
     assert_includes filtered, "[data-mcp-form]"
+    assert_includes filtered, "[data-mcp-form-close]"
     assert_includes filtered, "[data-mcp-pressed]"
     assert_includes filtered, "[aria-pressed]"
     assert_includes filtered, "[data-mcp-pressed-show]"

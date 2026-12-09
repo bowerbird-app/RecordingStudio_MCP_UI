@@ -263,7 +263,7 @@ async function startWidget(options) {
   if (options.decorate) options.decorate(parts);
   const windowLike = makeWindow(config, parts.root, listeners);
   if (options.afterWindow) options.afterWindow(windowLike, parts);
-  attachMockHost(windowLike, {
+  const parent = attachMockHost(windowLike, {
     hostContext: options.hostContext || {
       displayMode: "inline",
       availableDisplayModes: ["inline", "fullscreen"]
@@ -285,7 +285,7 @@ async function startWidget(options) {
   });
   const ctx = load(windowLike);
   await flush();
-  return { ctx, parts, listeners, calls, modes };
+  return { ctx, parts, listeners, calls, modes, parent };
 }
 
 function pinState(button) {
@@ -478,6 +478,154 @@ test("a host without fullscreen still opens the form and submit calls the tool",
   assert.equal(widget.calls.length, 1);
   assert.equal(widget.calls[0].name, "projects.note");
   assert.equal(widget.calls[0].arguments.note, "Inline note");
+});
+
+test("close-on-success hides the form and requests inline", async () => {
+  const widget = await startWidget({
+    decorate(parts) {
+      parts.form.setAttribute("data-mcp-close-on-success", "");
+      parts.form.setAttribute("data-mcp-result", "local");
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  assert.equal(widget.parts.form.hidden, false);
+  widget.parts.note.value = "Sent";
+  fire(widget.listeners, "submit", widget.parts.form);
+  await flush();
+  assert.equal(widget.calls.length, 1);
+  assert.equal(widget.parts.form.hidden, true);
+  assert.equal(widget.parts.form.getAttribute("hidden"), "hidden");
+  assert.deepEqual(widget.modes.map((params) => params.mode), ["fullscreen", "inline"]);
+  assert.equal(widget.ctx.mcpUI.displayMode(), "inline");
+});
+
+test("close-on-success still hides when reset-on-success is also set", async () => {
+  const widget = await startWidget({
+    decorate(parts) {
+      parts.form.setAttribute("data-mcp-close-on-success", "");
+      parts.form.setAttribute("data-mcp-reset-on-success", "");
+      parts.form.setAttribute("data-mcp-result", "local");
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  widget.parts.note.value = "Sent";
+  fire(widget.listeners, "submit", widget.parts.form);
+  await flush();
+  assert.equal(widget.parts.note.value, "");
+  assert.equal(widget.parts.form.hidden, true);
+  assert.deepEqual(widget.modes.map((params) => params.mode), ["fullscreen", "inline"]);
+});
+
+test("close-on-success does not hide or request inline on error", async () => {
+  const widget = await startWidget({
+    onToolCall() {
+      return { isError: true, content: [{ type: "text", text: "nope" }] };
+    },
+    decorate(parts) {
+      parts.form.setAttribute("data-mcp-close-on-success", "");
+      parts.form.setAttribute("data-mcp-result", "local");
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  widget.parts.note.value = "Keep me";
+  fire(widget.listeners, "submit", widget.parts.form);
+  await flush();
+  assert.equal(widget.parts.note.value, "Keep me");
+  assert.equal(widget.parts.form.hidden, false);
+  assert.equal(widget.ctx.mcpUI.displayMode(), "fullscreen");
+  assert.deepEqual(widget.modes.map((params) => params.mode), ["fullscreen"]);
+  const alerts = queryAll(widget.parts.root, "[data-mcp-call-error]");
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].textContent, "nope");
+});
+
+test("a form-close button hides the form with no tool call", async () => {
+  const widget = await startWidget({
+    decorate(parts) {
+      parts.close = el("button", { type: "button", "data-mcp-form-close": "projects.note" });
+      parts.form.appendChild(parts.close);
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  const click = fire(widget.listeners, "click", widget.parts.close);
+  assert.equal(click.prevented, true);
+  await flush();
+  assert.equal(widget.calls.length, 0);
+  assert.equal(widget.parts.form.hidden, true);
+  assert.deepEqual(widget.modes.map((params) => params.mode), ["fullscreen", "inline"]);
+  assert.equal(widget.ctx.mcpUI.displayMode(), "inline");
+});
+
+test("close does not request inline when the card is not fullscreen", async () => {
+  const widget = await startWidget({
+    hostContext: { displayMode: "inline", availableDisplayModes: ["inline"] },
+    decorate(parts) {
+      parts.form.setAttribute("data-mcp-close-on-success", "");
+      parts.form.setAttribute("data-mcp-result", "local");
+      parts.close = el("button", { type: "button", "data-mcp-form-close": "projects.note" });
+      parts.form.appendChild(parts.close);
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  assert.equal(widget.parts.form.hidden, false);
+  assert.equal(widget.ctx.mcpUI.displayMode(), "inline");
+  fire(widget.listeners, "click", widget.parts.close);
+  await flush();
+  assert.equal(widget.parts.form.hidden, true);
+  assert.equal(widget.modes.length, 0);
+  assert.equal(widget.calls.length, 0);
+});
+
+test("the host returning to inline hides a fullscreen-opened form", async () => {
+  const widget = await startWidget();
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  assert.equal(widget.parts.form.hidden, false);
+  widget.parts.note.value = "Halfway";
+  widget.parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
+  await flush();
+  assert.equal(widget.ctx.mcpUI.displayMode(), "inline");
+  assert.equal(widget.parts.form.hidden, true);
+  assert.deepEqual(widget.modes.map((params) => params.mode), ["fullscreen"]);
+});
+
+test("a no-fullscreen host still reveals the form inline and keeps it after a host inline notify", async () => {
+  const widget = await startWidget({
+    hostContext: { displayMode: "inline", availableDisplayModes: ["inline"] }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  assert.equal(widget.parts.form.hidden, false);
+  widget.parts.note.value = "Inline draft";
+  widget.parent.notify("ui/notifications/host-context-changed", { displayMode: "inline" });
+  await flush();
+  assert.equal(widget.parts.form.hidden, false);
+  assert.equal(widget.parts.note.value, "Inline draft");
+  assert.equal(widget.modes.length, 0);
+});
+
+test("a skipped form-close control does nothing", async () => {
+  const widget = await startWidget({
+    decorate(parts) {
+      parts.skip = el("div", { "data-mcp-skip": "" });
+      parts.close = el("button", { type: "button", "data-mcp-form-close": "projects.note" });
+      parts.skip.appendChild(parts.close);
+      parts.root.appendChild(parts.skip);
+    }
+  });
+  fire(widget.listeners, "click", widget.parts.opener);
+  await flush();
+  const click = fire(widget.listeners, "click", widget.parts.close);
+  assert.equal(click.prevented, false);
+  await flush();
+  assert.equal(widget.parts.form.hidden, false);
+  assert.equal(widget.calls.length, 0);
+  assert.deepEqual(widget.modes.map((params) => params.mode), ["fullscreen"]);
 });
 
 test("clicking submit sends the fields when the frame blocks form submission", async () => {

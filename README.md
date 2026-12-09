@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.14.0"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.0"
 ```
 
 ```bash
@@ -182,6 +182,8 @@ A click on `[data-mcp-link]` still opens the link and does not call a tool. A cl
 | `data-mcp-args-pressed` | JSON object | Used instead of `data-mcp-args` only when the control is pressed and this attribute is present. Same JSON rules and the same `$record` / `$item` replacement. |
 | `data-mcp-refresh` | Region tokens separated by spaces | After a successful button or form call, boot re-runs each `data-mcp-load` whose element or region matches a token. An invalid token does not call. An error does not refresh. The load does not replace the open record. |
 | `data-mcp-reset-on-success` | Presence-only | On a `data-mcp-form`, a successful submit calls `form.reset()`, then closes the nearest enclosing `<details>` if one exists. An error does neither. |
+| `data-mcp-close-on-success` | Presence-only | On a `data-mcp-form`, a successful submit hides the form and, if the card is fullscreen, requests `inline`. An error does neither. Works with or without `data-mcp-reset-on-success`. |
+| `data-mcp-form-close` | Same token as `data-mcp-form` | A click hides that form and, if the card is fullscreen, requests `inline`. No tool call. |
 | `data-mcp-pressed-any` | Region token | Sets this control's `data-mcp-pressed` and `aria-pressed` when any pressed control in that region is pressed. Boot recomputes after a load, a toggle, a rollback, and a refresh. |
 | `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. List templates, empty copy, and forms for that paint are found inside this node first, then anywhere in the document that shares its `data-mcp-region` name. |
 | `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. Text and sanitized HTML binders inside it read that result. A list template, `[data-mcp-list-empty]` node, or `[data-mcp-form]` outside the load node matches when it has this name, or sits inside an element that does. Boot re-queries the name at paint time. |
@@ -215,13 +217,23 @@ A later record update does not clear a region painted by `data-mcp-load` or `dat
 
 Register `catalog.stamp`, `catalog.choices`, and `catalog.choose` on the widget. A tool that exists only in the access grant still cannot be called.
 
-### Open a form
+### Open a form fullscreen
 
-`data-mcp-form` on a button names the tool. The click calls `mcpUI.requestDisplayMode("fullscreen")`, then shows the `form` whose `data-mcp-form` is that same value by removing `hidden`.
+A press kit Contact button should open the existing web contact form, the way a modal opens on the web. Put the gem's existing form partial in the card with bridge attributes. Do not copy the form for the card.
+
+```html
+<button type="button" data-mcp-form="presskits.contact">Contact</button>
+<form data-mcp-form="presskits.contact" data-mcp-close-on-success hidden>
+  <!-- existing web partial: data-mcp-field, submit, and the rest -->
+  <button type="button" data-mcp-form-close="presskits.contact">Close</button>
+</form>
+```
+
+`data-mcp-form` on a non-form control names the tool. The click calls `mcpUI.requestDisplayMode("fullscreen")`, then shows the `form` whose `data-mcp-form` is that same value by removing `hidden`.
 
 If the host does not list `fullscreen` in `availableDisplayModes`, the mode stays `inline` and the form still opens.
 
-`data-mcp-form` on the `<form>` is the tool name or alias. A click on the submit control, Enter in a field, or the form `submit` event calls `mcpUI.callTool` with the `[data-mcp-field]` values. Reading those fields is the editor `collect` path: plain names, bracket names, checkboxes, and `data-mcp-type`. The click path still sends when the frame sandbox blocks native form submission. The form does not navigate. Submit controls are disabled while the call is in flight. A second submit does not send a second call. `data-mcp-reset-on-success` on that form, when present, calls `form.reset()` after a successful call and then sets the nearest enclosing `<details>` to closed. An error keeps the typed fields and shows the 0.13.2 visible error.
+`data-mcp-form` on the `<form>` is the tool name or alias. A click on the submit control, Enter in a field, or the form `submit` event calls `mcpUI.callTool` with the `[data-mcp-field]` values. Reading those fields is the editor `collect` path: plain names, bracket names, checkboxes, and `data-mcp-type`. The click path still sends when the frame sandbox blocks native form submission. The form does not navigate. Submit controls are disabled while the call is in flight. A second submit does not send a second call. `data-mcp-reset-on-success` on that form, when present, calls `form.reset()` after a successful call and then sets the nearest enclosing `<details>` to closed. `data-mcp-close-on-success` hides the form after a successful call and, if the card is fullscreen, requests `inline`. An error keeps the typed fields, keeps the form open, and shows the 0.13.2 visible error. A `[data-mcp-form-close]` control hides the form and returns to inline with no tool call. When the host leaves fullscreen, boot hides any form that this opener revealed while going fullscreen. A form that opened inline stays until close or success.
 
 The same `actions` gate applies. An unknown tool does not call.
 
