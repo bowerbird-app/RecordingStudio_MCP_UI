@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.4"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.13.5"
 ```
 
 ```bash
@@ -181,6 +181,7 @@ A click on `[data-mcp-link]` still opens the link and does not call a tool. A cl
 | `data-mcp-call-pressed` | Alias or registered tool name | When the control is already pressed, the click calls this tool instead of `data-mcp-call`. The actions map still has to contain it. An error restores the previous pressed attributes. |
 | `data-mcp-args-pressed` | JSON object | Used instead of `data-mcp-args` only when the control is pressed and this attribute is present. Same JSON rules and the same `$record` / `$item` replacement. |
 | `data-mcp-refresh` | Region tokens separated by spaces | After a successful button or form call, boot re-runs each `data-mcp-load` whose element or region matches a token. An invalid token does not call. An error does not refresh. The load does not replace the open record. |
+| `data-mcp-reset-on-success` | Presence-only | On a `data-mcp-form`, a successful submit calls `form.reset()`, then closes the nearest enclosing `<details>` if one exists. An error does neither. |
 | `data-mcp-pressed-any` | Region token | Sets this control's `data-mcp-pressed` and `aria-pressed` when any pressed control in that region is pressed. Boot recomputes after a load, a toggle, a rollback, and a refresh. |
 | `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. List templates, empty copy, and forms for that paint are found inside this node first, then anywhere in the document that shares its `data-mcp-region` name. |
 | `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. Text and sanitized HTML binders inside it read that result. A list template, `[data-mcp-list-empty]` node, or `[data-mcp-form]` outside the load node matches when it has this name, or sits inside an element that does. Boot re-queries the name at paint time. |
@@ -191,7 +192,7 @@ On `data-mcp-args`, a missing path does not call and does not send null. On a fo
 
 When the path is missing on `data-mcp-args`, or the tool call fails, `[data-mcp-status]` shows the error when that node exists. If it does not, boot writes a `role="alert"` `.mcp-ui-error` message next to the form or control. The text is assigned with `textContent`. A failed call restores the previous pressed attributes. The open record stays in place for `local` and for a named region.
 
-A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle. A list membership row uses `data-mcp-pressed-path="contains"` so each `list_lists` item and each `add_to_list` / `remove_from_list` result that includes a boolean `contains` sets pressed state. Use `data-mcp-call-pressed` for the remove tool. A result with no boolean `contains` leaves the current pressed attributes. Those action payloads still do not replace the open record.
+A later record update does not clear a region painted by `data-mcp-load` or `data-mcp-result`. A row keeps the boolean written by `data-mcp-pressed-path`, so painting the row again keeps the toggle. A list membership row uses `data-mcp-pressed-path="contains"` so each `list_lists` item and each `add_to_list` / `remove_from_list` result that includes a boolean `contains` sets pressed state. Use `data-mcp-call-pressed` for the remove tool. A result with no boolean `contains` leaves the current pressed attributes. After a refresh rebuild, a missing or null pressed-path value restores the previous pressed state for that item `id`. An explicit boolean always wins. Items with no id do not carry over. Those action payloads still do not replace the open record.
 
 `$item` works on every list template. `data-mcp-item-id` and expand-to-show stay on root `records` cards only.
 
@@ -219,7 +220,7 @@ Register `catalog.stamp`, `catalog.choices`, and `catalog.choose` on the widget.
 
 If the host does not list `fullscreen` in `availableDisplayModes`, the mode stays `inline` and the form still opens.
 
-`data-mcp-form` on the `<form>` is the tool name or alias. A click on the submit control, Enter in a field, or the form `submit` event calls `mcpUI.callTool` with the `[data-mcp-field]` values. Reading those fields is the editor `collect` path: plain names, bracket names, checkboxes, and `data-mcp-type`. The click path still sends when the frame sandbox blocks native form submission. The form does not navigate. Submit controls are disabled while the call is in flight. A second submit does not send a second call.
+`data-mcp-form` on the `<form>` is the tool name or alias. A click on the submit control, Enter in a field, or the form `submit` event calls `mcpUI.callTool` with the `[data-mcp-field]` values. Reading those fields is the editor `collect` path: plain names, bracket names, checkboxes, and `data-mcp-type`. The click path still sends when the frame sandbox blocks native form submission. The form does not navigate. Submit controls are disabled while the call is in flight. A second submit does not send a second call. `data-mcp-reset-on-success` on that form, when present, calls `form.reset()` after a successful call and then sets the nearest enclosing `<details>` to closed. An error keeps the typed fields and shows the 0.13.2 visible error.
 
 The same `actions` gate applies. An unknown tool does not call.
 
