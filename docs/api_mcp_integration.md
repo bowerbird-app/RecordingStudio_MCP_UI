@@ -126,10 +126,11 @@ These attributes are generic. They do not name a product tool, record type, or f
 | `data-mcp-pressed-any` | Region token | Sets this control's pressed attributes when any pressed control in that region is pressed. Recomputed after loads, toggles, rollbacks, and refreshes. |
 | `data-mcp-load` | Alias or registered tool name | After start, boot calls that tool. It tries again when widget data changes until the call is sent. The result paints this element and does not replace the open record. Set `data-mcp-result` to paint a named region instead. List templates, empty copy, and forms are found inside this node first, then anywhere in the document that shares its `data-mcp-region` name. |
 | `data-mcp-region` | Same token as `data-mcp-result` | The element that receives a named result. A list template, `[data-mcp-list-empty]` node, or `[data-mcp-form]` outside the load node matches when it has this name, or sits inside an element that does. Boot re-queries the name at paint time. |
+| `data-mcp-skip` | Presence-only | Boot ignores this element and its subtree for bind/paint and for document click/submit/Enter delegation. The skip follows the node if it is moved, including onto `document.body`. `mcpUI` APIs still work. |
 
-`$record` reads `mcpUI.data()` at call time, not the data that was present when the HTML was rendered. `$item` reads the current row from a `<template data-mcp-list-field>`. A path segment starts with a letter or `_` and then uses letters, digits, or `_`. The whole string must be the reference. On `data-mcp-args`, a missing path does not call and does not send null. On a form field, a missing path is omitted and the rest of the payload is sent. A present null is sent as null. Resolved values stay JSON values. Text from a result still uses `textContent`. Rich text still uses `data-mcp-html-field`. Neither path assigns `innerHTML`. A membership row uses `data-mcp-pressed-path="contains"` with `data-mcp-call-pressed` for the remove tool. Boot reads that boolean from each list item on load or refresh, and from an add or remove result. A result without boolean `contains` leaves the current pressed attributes. After a list rebuild, a missing or null pressed-path value restores the previous pressed state for that item `id` (or `data-mcp-item-id`). An explicit boolean always wins. Items with no id do not carry over. Those results still follow the open-record rule.
+`$record` reads `mcpUI.data()` at call time, not the data that was present when the HTML was rendered. `$item` reads the current row from a `<template data-mcp-list-field>`. A path segment starts with a letter or `_` and then uses letters, digits, or `_`. The whole string must be the reference. On `data-mcp-args`, a missing path does not call and does not send null. On a form field, a missing path is omitted and the rest of the payload is sent. A present null is sent as null. Resolved values stay JSON values. Text from a result still uses `textContent`. Rich text still uses `data-mcp-html-field`. Neither path assigns `innerHTML`. A membership row uses `data-mcp-pressed-path="contains"` with `data-mcp-call-pressed` for the remove tool. Boot reads that boolean from each list item on load or refresh, and from an add or remove result. A result without boolean `contains` leaves the current pressed attributes. After a list rebuild, a missing or null pressed-path value restores the previous pressed state for that item `id` (or `data-mcp-item-id`). An explicit boolean always wins. Items with no id do not carry over. That 0.13.5 carry-over is deprecated in favor of a gem-owned controller. Presskits still uses it, and the behavior is unchanged. Those results still follow the open-record rule.
 
-Automatic `data-mcp-list-layout` applies only when the records template's parent holds that template, `[data-mcp-list-item]` rows, and `[data-mcp-list-empty]` copy. Mixed parents stay stacked. Dedicated collection hosts keep `empty` / `single` / `row` / `carousel`.
+Automatic `data-mcp-list-layout` applies only when the records template's parent holds that template, `[data-mcp-list-item]` rows, and `[data-mcp-list-empty]` copy. Mixed parents stay stacked. Dedicated collection hosts keep `empty` / `single` / `row` / `carousel`. That automatic layout CSS is deprecated. Prefer a gem-owned controller. Presskits still uses it, and the behavior is unchanged.
 
 `[data-mcp-status]` shows a missing path or a failed call when that node exists. If it does not, boot writes a `role="alert"` `.mcp-ui-error` node next to the form or control and sets the message with `textContent`. A failed call restores the previous pressed attributes. `local` and a named region leave the open record in place. A later record update does not clear a region painted by a load or a named result. `$item` works on every list template. `data-mcp-item-id` and expand-to-show stay on root `records` cards only. List parts that live outside the load node still paint when they share that region's `data-mcp-region` name. Nodes inside the load node still win. Different region names never cross-bind.
 
@@ -145,6 +146,34 @@ A tool result that opens or updates a widget uses this shape in `structuredConte
 The view unwraps `data` when present and treats `contextUpdate` as the optional model-context string (camelCase, not `context_update`). Editor fields re-bind from that record only when data changes, not when the form is marked dirty.
 
 A packaged widget may ship empty `data` and bind the record at runtime. `data-mcp-text`, `data-mcp-link-field`, `data-mcp-src-field`, `data-mcp-alt-field`, and `data-mcp-html-field` take a dotted field path. `data-mcp-src-field` on `<img>` writes `src` only for absolute `https:` URLs. `data-mcp-alt-field` writes `alt` with `setAttribute` only when the value is a string. `data-mcp-html-field` copies allowlisted rich text (`p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a`, `h2`, `h3`, `h4`, `blockquote`). On `a`, only an absolute `https:` `href` is kept, and a kept href also gets empty `data-mcp-link`. Parse is inert (`DOMParser` or `<template>`). The live node is filled from copied nodes, not `innerHTML`. `<template data-mcp-list-field>` clones once per array item. Nested templates bind relative to the current item. An opted-in root `records` list (`data-mcp-list-field="records"` on a template or the root child) clones the item card and lays the copies out as a single card, a short row, or a peeking horizontal carousel. Empty `records` show a host `[data-mcp-list-empty]` node when one exists, or “Nothing here yet.” The carousel CSS is a stopgap; hosts with an explicit template should wrap it in FlatPack::OverflowRow (v0.2.13). Text uses `textContent`. This gem does not include press-kit screens.
+
+### Gem-owned controllers in the card
+
+A gem such as lists keeps one web markup tree and its own Stimulus controller. The host bundles that controller into the same esbuild IIFE as FlatPack's dropdown, then sets `configuration.widget_script_path` to that file. MCP UI inlines it before `runtime.js` and `boot.js`. See the README Stimulus section for the esbuild IIFE shape.
+
+Card mode is `window.mcpUI` being present. Do not sniff the host or the client.
+
+Once `window.mcpUI` is fully usable, boot sets `data-mcp-ui-ready` on `document.documentElement` and dispatches `mcp-ui:ready` on `document` exactly once. A controller that connects later can read the attribute. Wait for `window.mcpUI` plus the attribute, or listen for the event:
+
+```javascript
+function whenMcpReady(connect) {
+	if (window.mcpUI && document.documentElement.hasAttribute("data-mcp-ui-ready")) {
+		connect()
+		return
+	}
+	document.addEventListener("mcp-ui:ready", connect, { once: true })
+}
+```
+
+`window.mcpUI.data()` is the current open record (at least `{ id }` when the widget has one). It follows the 0.13.1 replace rule. Read it. Do not mutate it.
+
+```javascript
+const payload = await window.mcpUI.callTool("list_lists", { id: window.mcpUI.data().id }, { applyRecord: false })
+```
+
+The promise resolves to `structuredContent`. It rejects with a real `Error` whose `.message` is the same user-facing text `showCallError` would show (`isError` results, transport errors, or `Unknown action: <name>`). Do not put secret-looking data in that message. The name must be in the widget `actions` map. The server still runs its normal authorization. Do not `fetch`, post a form, or send a CSRF token. The iframe CSP does not allow those requests. Build DOM from the payload with `textContent` or `cloneNode`. Never assign `innerHTML`.
+
+`data-mcp-skip` is presence-only. Put it on the gem root and on a menu panel that may move to `document.body`. Boot does not bind that subtree and does not handle clicks or submits inside it. `mcpUI.callTool` still runs.
 
 ### 3. Visibility
 

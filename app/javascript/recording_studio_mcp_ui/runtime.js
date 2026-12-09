@@ -46,6 +46,16 @@
     return new Error(text || "Tool call failed");
   }
 
+  function asUserError(error) {
+    if (error && typeof error.message === "string" && error.message) {
+      return error instanceof Error ? error : new Error(error.message);
+    }
+    if (error && typeof error.error === "string" && error.error) {
+      return new Error(error.error);
+    }
+    return new Error("That didn't work.");
+  }
+
   function actionMap() {
     var actions = config.actions;
     if (!actions || typeof actions !== "object" || Array.isArray(actions)) return null;
@@ -428,6 +438,8 @@
           if (payloadResult && payloadResult.contextUpdate) publishContext(payloadResult.contextUpdate);
         }
         return structuredPayload(result);
+      }, function (error) {
+        return Promise.reject(asUserError(error));
       });
     },
     openLink: function (url) {
