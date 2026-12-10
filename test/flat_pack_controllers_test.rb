@@ -27,6 +27,9 @@ class FlatPackControllersTest < Minitest::Test
       "app/javascript/flat_pack/controllers/tabs_controller.js"
     ).to_s), tabs.path
 
+    tiptap = ::FlatPack::Engine.root.join("app/javascript/flat_pack/controllers/tiptap_controller.js")
+    assert File.file?(tiptap.to_s), "expected installed FlatPack to ship tiptap_controller.js"
+
     refute RecordingStudio::MCP_UI.list_controllers.map(&:identifier).include?("flat-pack--tiptap")
     refute RecordingStudio::MCP_UI.list_controllers.map(&:identifier).include?("flat-pack--range-input-demo")
   end
@@ -36,6 +39,17 @@ class FlatPackControllersTest < Minitest::Test
     RecordingStudio::MCP_UI.register_flatpack_controllers!
 
     assert_empty RecordingStudio::MCP_UI.list_controllers
+  end
+
+  def test_skips_dynamic_and_relative_blocked_imports_from_fixtures
+    root = File.expand_path("fixtures/flat_pack_controllers", __dir__)
+    identifiers = RecordingStudio::MCP_UI::FlatPackControllers.each(root: root).map { |identifier, _path| identifier }
+
+    assert_includes identifiers, "flat-pack--plain"
+    refute_includes identifiers, "flat-pack--dynamic-tiptap"
+    refute_includes identifiers, "flat-pack--dynamic-tiptap-single"
+    refute_includes identifiers, "flat-pack--relative-tiptap"
+    refute_includes identifiers, "flat-pack--dynamic-apex"
   end
 
   def test_without_flatpack_engine_register_is_a_noop
