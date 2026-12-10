@@ -175,6 +175,8 @@ const payload = await window.mcpUI.callTool("list_lists", { id: window.mcpUI.dat
 
 The promise resolves to `structuredContent`. It rejects with a real `Error` whose `.message` is the same user-facing text `showCallError` would show (`isError` results, transport errors, or `Unknown action: <name>`). Do not put secret-looking data in that message. The name must be in the widget `actions` map. The server still runs its normal authorization. Do not `fetch`, post a form, or send a CSRF token. The iframe CSP does not allow those requests. Build DOM from the payload with `textContent` or `cloneNode`. Never assign `innerHTML`.
 
+After a `data-mcp-form` submit's `callTool` settles, boot dispatches a bubbling `CustomEvent` on the form: `mcp-ui:form-success` with `detail: { tool, result }` after applying the result, or `mcp-ui:form-error` with `detail: { tool, error }` after showing the visible error. `tool` is the `data-mcp-form` value. Hosts listen on the form instead of wrapping `callTool`.
+
 `data-mcp-skip` is presence-only. Put it on the gem root and on a menu panel that may move to `document.body`. Boot does not bind that subtree and does not handle clicks or submits inside it. `mcpUI.callTool` still runs.
 
 ### 3. Visibility
