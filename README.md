@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.2"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.3"
 ```
 
 ```bash
@@ -343,7 +343,7 @@ The identifier must be a Stimulus identifier (`lists--board`). The path must be 
 bin/rails recording_studio_mcp_ui:widgets:entrypoint
 ```
 
-That task writes imports as absolute filesystem paths for esbuild, not importmap pins. It registers each identifier and sets `window.Stimulus`. Change the write path with `config.widget_entrypoint_path` (must resolve under `Rails.root`). When `FlatPack::Engine` is present, MCP UI registers FlatPack's `*_controller.js` files from the installed gem (demo controllers, TipTap, and chart loaders are skipped). Set `config.register_flatpack_controllers = false` to opt out.
+That task writes imports as absolute filesystem paths for esbuild, not importmap pins. It registers each identifier and sets `window.Stimulus`. Change the write path with `config.widget_entrypoint_path` (must resolve under `Rails.root`). When `FlatPack::Engine` is present, MCP UI registers FlatPack's `*_controller.js` files from the installed gem (demo controllers are skipped; TipTap, ApexCharts, and the Google Charts loader are skipped when the controller or one relative import uses those packages, including dynamic `import()`). Set `config.register_flatpack_controllers = false` to opt out.
 
 ```javascript
 // esbuild.config.mjs
