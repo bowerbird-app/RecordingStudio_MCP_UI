@@ -343,7 +343,7 @@ The identifier must be a Stimulus identifier (`lists--board`). The path must be 
 bin/rails recording_studio_mcp_ui:widgets:entrypoint
 ```
 
-That task writes imports from absolute paths, registers each identifier, and sets `window.Stimulus`. Change the write path with `config.widget_entrypoint_path`. When `FlatPack::Engine` is present, MCP UI registers FlatPack's `*_controller.js` files from the installed gem (demo controllers, TipTap, and chart loaders are skipped). Set `config.register_flatpack_controllers = false` to opt out.
+That task writes imports as absolute filesystem paths for esbuild, not importmap pins. It registers each identifier and sets `window.Stimulus`. Change the write path with `config.widget_entrypoint_path` (must resolve under `Rails.root`). When `FlatPack::Engine` is present, MCP UI registers FlatPack's `*_controller.js` files from the installed gem (demo controllers, TipTap, and chart loaders are skipped). Set `config.register_flatpack_controllers = false` to opt out.
 
 ```javascript
 // esbuild.config.mjs

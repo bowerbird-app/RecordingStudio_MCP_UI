@@ -35,4 +35,28 @@ class FlatPackControllersTest < Minitest::Test
 
     assert_empty RecordingStudio::MCP_UI.list_controllers
   end
+
+  def test_without_flatpack_engine_register_is_a_noop
+    RecordingStudio::MCP_UI.configuration.register_flatpack_controllers = true
+
+    without_flatpack_engine do
+      assert_empty RecordingStudio::MCP_UI::FlatPackControllers.each.to_a
+      RecordingStudio::MCP_UI.register_flatpack_controllers!
+    end
+
+    assert_empty RecordingStudio::MCP_UI.list_controllers
+  end
+
+  private
+
+  def without_flatpack_engine
+    return yield unless defined?(::FlatPack) && ::FlatPack.const_defined?(:Engine, false)
+
+    engine = ::FlatPack.send(:remove_const, :Engine)
+    yield
+  ensure
+    if defined?(engine) && engine && defined?(::FlatPack) && !::FlatPack.const_defined?(:Engine, false)
+      ::FlatPack.const_set(:Engine, engine)
+    end
+  end
 end

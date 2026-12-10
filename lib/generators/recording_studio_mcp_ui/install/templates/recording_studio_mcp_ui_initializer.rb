@@ -34,6 +34,7 @@ RecordingStudio::MCP_UI.configure do |config|
   #
   # config.widget_script_path = Rails.root.join("app/assets/builds/mcp_ui_widgets.js")
   # config.widget_entrypoint_path = Rails.root.join("app/javascript/mcp_ui_widgets.js")
+  # Must resolve under Rails.root.
   # config.register_flatpack_controllers = false
   #
   # Absolute https origins allowed in _meta.ui.csp.resourceDomains so MCP Apps

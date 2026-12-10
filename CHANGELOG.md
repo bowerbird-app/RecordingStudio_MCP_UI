@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.15.2] - 2026-12-10
 
 ### Added
-- Gems and hosts register Stimulus controllers with `RecordingStudio::MCP_UI.register_controller(identifier, path:)`. `find_controller` and `list_controllers` read that in-memory registry.
-- `bin/rails recording_studio_mcp_ui:widgets:entrypoint` writes `app/javascript/mcp_ui_widgets.js` (configurable via `widget_entrypoint_path`) from the registry. The file is generated. Git-ignore it. Run the task before esbuild. `widget_script_path` still points at the built IIFE.
-- When `FlatPack::Engine` is present, MCP UI registers FlatPack controllers from the installed gem paths unless `register_flatpack_controllers` is false. Hosts can still register extra controllers with the same call.
+- Gems and hosts register Stimulus controllers with `RecordingStudio::MCP_UI.register_controller(identifier, path:)`. `find_controller` and `list_controllers` read that in-memory registry. Tests call `reset_controller_registry!`.
+- `bin/rails recording_studio_mcp_ui:widgets:entrypoint` calls `write_widget_entrypoint!` to write `app/javascript/mcp_ui_widgets.js` (configurable via `widget_entrypoint_path`, which must resolve under `Rails.root`) from the registry. The file is generated. Git-ignore it. Run the task before esbuild. `widget_script_path` still points at the built IIFE.
+- When `FlatPack::Engine` is present, `register_flatpack_controllers!` registers FlatPack controllers from the installed gem paths unless `register_flatpack_controllers` is false. Hosts can still register extra controllers with the same call.
 
 ### Upgrade notes
 - Stop committing a hand-written `app/javascript/mcp_ui_widgets.js`. Register controllers from `to_prepare`, ignore the generated entrypoint, and run `recording_studio_mcp_ui:widgets:entrypoint` before your widget esbuild.

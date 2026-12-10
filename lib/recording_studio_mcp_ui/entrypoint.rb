@@ -26,11 +26,22 @@ module RecordingStudio
       end
 
       def resolve(path)
-        configured = path || RecordingStudio::MCP_UI.configuration.widget_entrypoint_path
-        return File.expand_path(configured.to_s) if configured
+        destination = expand(path || RecordingStudio::MCP_UI.configuration.widget_entrypoint_path)
+        root = File.expand_path(Rails.root.to_s)
+        unless destination == root || destination.start_with?("#{root}#{File::SEPARATOR}")
+          raise Error, "widget_entrypoint_path must resolve under Rails.root (got #{destination.inspect})"
+        end
 
-        Rails.root.join(DEFAULT_RELATIVE).to_s
+        destination
       end
+
+      def expand(configured)
+        return Rails.root.join(DEFAULT_RELATIVE).to_s if configured.nil? || configured.to_s.empty?
+
+        given = configured.to_s
+        File.expand_path(File.absolute_path?(given) ? given : Rails.root.join(given).to_s)
+      end
+      private_class_method :expand
 
       def header_lines(rows)
         [

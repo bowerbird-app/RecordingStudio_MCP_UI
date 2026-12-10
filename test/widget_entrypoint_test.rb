@@ -38,15 +38,43 @@ class WidgetEntrypointTest < Minitest::Test
   end
 
   def test_write_uses_configured_path
-    out = File.join(@dir, "generated", "mcp_ui_widgets.js")
-    RecordingStudio::MCP_UI.configuration.widget_entrypoint_path = out
+    RecordingStudio::MCP_UI.register_controller("alpha", path: @alpha)
+    out = nil
+
+    Rails.stub(:root, Pathname.new(@dir)) do
+      out = File.join(@dir, "generated", "mcp_ui_widgets.js")
+      RecordingStudio::MCP_UI.configuration.widget_entrypoint_path = out
+      written = RecordingStudio::MCP_UI.write_widget_entrypoint!
+
+      assert_equal File.expand_path(out), written
+      expected = RecordingStudio::MCP_UI::Entrypoint.source(RecordingStudio::MCP_UI.list_controllers)
+      assert_equal expected, File.read(written)
+    end
+  ensure
+    RecordingStudio::MCP_UI.configuration.widget_entrypoint_path = nil
+  end
+
+  def test_write_twice_produces_identical_bytes
+    RecordingStudio::MCP_UI.register_controller("zeta", path: @zeta)
     RecordingStudio::MCP_UI.register_controller("alpha", path: @alpha)
 
-    written = RecordingStudio::MCP_UI.write_widget_entrypoint!
+    Rails.stub(:root, Pathname.new(@dir)) do
+      first = RecordingStudio::MCP_UI.write_widget_entrypoint!
+      first_bytes = File.read(first)
+      second = RecordingStudio::MCP_UI.write_widget_entrypoint!
 
-    assert_equal File.expand_path(out), written
-    expected = RecordingStudio::MCP_UI::Entrypoint.source(RecordingStudio::MCP_UI.list_controllers)
-    assert_equal expected, File.read(written)
+      assert_equal first, second
+      assert_equal first_bytes, File.read(second)
+    end
+  end
+
+  def test_entrypoint_path_outside_rails_root_raises
+    RecordingStudio::MCP_UI.configuration.widget_entrypoint_path = File.join(@dir, "outside.js")
+
+    error = assert_raises(RecordingStudio::MCP_UI::Error) do
+      RecordingStudio::MCP_UI.write_widget_entrypoint!
+    end
+    assert_match(/must resolve under Rails.root/, error.message)
   ensure
     RecordingStudio::MCP_UI.configuration.widget_entrypoint_path = nil
   end
