@@ -123,6 +123,12 @@ module RecordingStudio
           end
         end
       end
+
+      initializer "recording_studio_mcp_ui.register_flatpack_controllers" do
+        config.to_prepare do
+          RecordingStudio::MCP_UI.register_flatpack_controllers!
+        end
+      end
     end
   end
 end

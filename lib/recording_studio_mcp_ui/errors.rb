@@ -7,5 +7,8 @@ module RecordingStudio
     class UnknownWidgetError < Error; end
     class InvalidWidgetError < Error; end
     class UnknownActionError < Error; end
+    class DuplicateControllerError < Error; end
+    class UnknownControllerError < Error; end
+    class InvalidControllerError < Error; end
   end
 end
