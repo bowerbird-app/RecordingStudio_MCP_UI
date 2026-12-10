@@ -4,6 +4,10 @@ Next steps:
 
 1. Review config/initializers/recording_studio_mcp_ui.rb.
 2. Register widgets from third-party engines with RecordingStudio::MCP_UI.register.
+   Register Stimulus controllers with RecordingStudio::MCP_UI.register_controller
+   from to_prepare. Git-ignore app/javascript/mcp_ui_widgets.js and run
+   `bin/rails recording_studio_mcp_ui:widgets:entrypoint` before your esbuild
+   widget build.
 3. Install the engine migrations with `bin/rails generate recording_studio_mcp_ui:migrations` if this gem later ships tables.
 4. Apply host migrations with `bin/rails db:migrate`.
 5. Run `bin/rails tailwindcss:build` if you use Tailwind CSS.

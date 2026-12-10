@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "build:widgets": "node esbuild.config.mjs"
+    "build:widgets": "bundle exec rake recording_studio_mcp_ui:widgets:entrypoint && node esbuild.config.mjs"
   },
   "dependencies": {
     "@hotwired/stimulus": "3.2.2",

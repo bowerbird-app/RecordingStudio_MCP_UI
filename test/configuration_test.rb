@@ -68,6 +68,16 @@ class ConfigurationTest < Minitest::Test
     assert_nil @configuration.to_h.fetch(:widget_script_path)
   end
 
+  def test_widget_entrypoint_path_defaults_to_nil
+    assert_nil @configuration.widget_entrypoint_path
+    assert_nil @configuration.to_h.fetch(:widget_entrypoint_path)
+  end
+
+  def test_register_flatpack_controllers_defaults_to_true
+    assert @configuration.register_flatpack_controllers
+    assert @configuration.to_h.fetch(:register_flatpack_controllers)
+  end
+
   def test_resource_domains_default_to_empty
     assert_equal [], @configuration.resource_domains
     assert_equal [], @configuration.to_h.fetch(:resource_domains)

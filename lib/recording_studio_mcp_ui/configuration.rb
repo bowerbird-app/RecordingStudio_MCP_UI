@@ -6,14 +6,18 @@ require "uri"
 module RecordingStudio
   module McpUi
     class Configuration
-      attr_accessor :compiled_css_path, :widget_script_path
-      attr_reader :hooks, :registry, :layout, :resource_domains
+      attr_accessor :compiled_css_path, :widget_script_path, :widget_entrypoint_path,
+                    :register_flatpack_controllers
+      attr_reader :hooks, :registry, :controller_registry, :layout, :resource_domains
 
       def initialize
         @hooks = RecordingStudio::Hooks.new
         @registry = Registry.new
+        @controller_registry = ControllerRegistry.new
         @compiled_css_path = nil
         @widget_script_path = nil
+        @widget_entrypoint_path = nil
+        @register_flatpack_controllers = true
         @layout = nil
         @resource_domains = self.class.https_origins(nil)
       end
@@ -34,6 +38,8 @@ module RecordingStudio
         {
           compiled_css_path: compiled_css_path,
           widget_script_path: widget_script_path,
+          widget_entrypoint_path: widget_entrypoint_path,
+          register_flatpack_controllers: register_flatpack_controllers,
           resource_domains: resource_domains,
           hooks_registered: hooks.registered_counts
         }

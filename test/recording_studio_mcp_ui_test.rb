@@ -4,7 +4,7 @@ require "test_helper"
 
 class RecordingStudioMcpUiTest < Minitest::Test
   def test_version_matches_release
-    assert_equal "0.15.1", RecordingStudio::MCP_UI::VERSION
+    assert_equal "0.15.2", RecordingStudio::MCP_UI::VERSION
   end
 
   def test_engine_exists

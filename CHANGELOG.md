@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-10
+
+### Added
+- Gems and hosts register Stimulus controllers with `RecordingStudio::MCP_UI.register_controller(identifier, path:)`. `find_controller` and `list_controllers` read that in-memory registry.
+- `bin/rails recording_studio_mcp_ui:widgets:entrypoint` writes `app/javascript/mcp_ui_widgets.js` (configurable via `widget_entrypoint_path`) from the registry. The file is generated. Git-ignore it. Run the task before esbuild. `widget_script_path` still points at the built IIFE.
+- When `FlatPack::Engine` is present, MCP UI registers FlatPack controllers from the installed gem paths unless `register_flatpack_controllers` is false. Hosts can still register extra controllers with the same call.
+
+### Upgrade notes
+- Stop committing a hand-written `app/javascript/mcp_ui_widgets.js`. Register controllers from `to_prepare`, ignore the generated entrypoint, and run `recording_studio_mcp_ui:widgets:entrypoint` before your widget esbuild.
+- Gem-owned controllers should import with relative paths so esbuild can follow the absolute entrypoint imports without a per-gem alias.
+- FlatPack controllers still import `flat_pack/...` and `controllers/flat_pack/...` specifiers. Keep those two esbuild aliases until FlatPack uses relative imports. TipTap and chart controllers are not auto-registered (they need npm packages the MCP sandbox cannot load).
+
 ## [0.15.1] - 2026-12-10
 
 ### Added
@@ -392,7 +404,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.5...v0.14.0

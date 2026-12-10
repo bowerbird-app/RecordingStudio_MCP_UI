@@ -6,6 +6,9 @@ require "recording_studio_mcp_ui/version"
 require "recording_studio_mcp_ui/errors"
 require "recording_studio_mcp_ui/widget"
 require "recording_studio_mcp_ui/registry"
+require "recording_studio_mcp_ui/controller_registry"
+require "recording_studio_mcp_ui/entrypoint"
+require "recording_studio_mcp_ui/flat_pack_controllers"
 require "recording_studio_mcp_ui/configuration"
 require "recording_studio_mcp_ui/renderer"
 require "recording_studio_mcp_ui/css_scanner"
@@ -59,6 +62,34 @@ module RecordingStudio
 
       def reset_registry!
         configuration.registry.reset!
+      end
+
+      def register_controller(identifier, path:)
+        configuration.controller_registry.register(identifier, path: path)
+      end
+
+      def find_controller(identifier)
+        configuration.controller_registry.find(identifier)
+      end
+
+      def list_controllers
+        configuration.controller_registry.list
+      end
+
+      def reset_controller_registry!
+        configuration.controller_registry.reset!
+      end
+
+      def register_flatpack_controllers!
+        return unless configuration.register_flatpack_controllers
+
+        FlatPackControllers.each do |identifier, path|
+          register_controller(identifier, path: path)
+        end
+      end
+
+      def write_widget_entrypoint!(path = nil)
+        Entrypoint.write!(path)
       end
     end
   end

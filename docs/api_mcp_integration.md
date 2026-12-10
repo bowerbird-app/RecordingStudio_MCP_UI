@@ -151,7 +151,7 @@ A packaged widget may ship empty `data` and bind the record at runtime. `data-mc
 
 ### Gem-owned controllers in the card
 
-A gem such as lists keeps one web markup tree and its own Stimulus controller. The host bundles that controller into the same esbuild IIFE as FlatPack's dropdown, then sets `configuration.widget_script_path` to that file. MCP UI inlines it before `runtime.js` and `boot.js`. See the README Stimulus section for the esbuild IIFE shape.
+A gem such as lists keeps one web markup tree and its own Stimulus controller. Register the file with `RecordingStudio::MCP_UI.register_controller` from `to_prepare`. The host runs `recording_studio_mcp_ui:widgets:entrypoint` then esbuild, and sets `configuration.widget_script_path` to the built IIFE. MCP UI inlines it before `runtime.js` and `boot.js`. See the README Stimulus section.
 
 Card mode is `window.mcpUI` being present. Do not sniff the host or the client.
 

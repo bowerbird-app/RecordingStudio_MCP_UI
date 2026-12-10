@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.1"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.2"
 ```
 
 ```bash
@@ -326,19 +326,24 @@ The document is a self-contained HTML page. It does not fetch host importmaps or
 
 ### Stimulus in the widget
 
-The gem does not bundle Stimulus. The host builds one classic script with esbuild (or another bundler) and points `widget_script_path` at it. `nil` leaves Stimulus out of the widget. The file is copied in before the editor runtime.
+The gem does not bundle Stimulus. Gems and the host register controller files. A rake task writes the esbuild entrypoint. The host builds one classic IIFE and points `widget_script_path` at that built file. `nil` leaves Stimulus out of the widget. The built file is copied in before the editor runtime.
 
-```javascript
-// app/javascript/mcp_ui_widgets.js
-import { Application } from "@hotwired/stimulus"
-import TabsController from "flat_pack/controllers/tabs_controller"
-import CollectionEditorController from "flat_pack/controllers/collection_editor_controller"
+From a gem `to_prepare` (or the host, for host-only controllers):
 
-const application = Application.start()
-application.register("flat-pack--tabs", TabsController)
-application.register("flat-pack--collection-editor", CollectionEditorController)
-window.Stimulus = application
+```ruby
+RecordingStudio::MCP_UI.register_controller(
+  "lists--board",
+  path: Lists::Engine.root.join("app/javascript/lists/board_controller.js")
+)
 ```
+
+The identifier must be a Stimulus identifier (`lists--board`). The path must be an absolute path to an existing `.js` file. Registering the same identifier with the same path is reload-safe. A different path raises. Git-ignore `app/javascript/mcp_ui_widgets.js` and generate it before esbuild:
+
+```bash
+bin/rails recording_studio_mcp_ui:widgets:entrypoint
+```
+
+That task writes imports from absolute paths, registers each identifier, and sets `window.Stimulus`. Change the write path with `config.widget_entrypoint_path`. When `FlatPack::Engine` is present, MCP UI registers FlatPack's `*_controller.js` files from the installed gem (demo controllers, TipTap, and chart loaders are skipped). Set `config.register_flatpack_controllers = false` to opt out.
 
 ```javascript
 // esbuild.config.mjs
@@ -363,17 +368,17 @@ await esbuild.build({
 })
 ```
 
-`flat_pack/controllers/...` and `controllers/flat_pack/...` are the specifiers FlatPack controllers already use. The alias points them at the installed gem. Install `@hotwired/stimulus` and `esbuild` in the host, then run `node esbuild.config.mjs`.
+Gem controllers that import with relative paths do not need an alias. FlatPack controllers still import `flat_pack/...` and `controllers/flat_pack/...`, so those two aliases stay until FlatPack uses relative imports. Install `@hotwired/stimulus` and `esbuild` in the host.
 
 ```ruby
 config.widget_script_path = Rails.root.join("app/assets/builds/mcp_ui_widgets.js")
 ```
 
-Include only controllers whose imports esbuild can bundle from disk. TipTap (`@tiptap/core`), ApexCharts, the Google Charts loader, remote search, and any controller `fetch()` still cannot run: the sandbox CSP has `connect-src 'none'`. Drag-reorder that only changes the DOM still runs. A PATCH to `orderable_url` or `reorder_url` does not. Send the new order on Save.
+TipTap (`@tiptap/core`), ApexCharts, the Google Charts loader, remote search, and any controller `fetch()` still cannot run: the sandbox CSP has `connect-src 'none'`. Drag-reorder that only changes the DOM still runs. A PATCH to `orderable_url` or `reorder_url` does not. Send the new order on Save.
 
 ### Gem-owned controllers in the card
 
-A gem such as lists keeps one web markup tree and its own Stimulus controller. The host bundles that controller into the same esbuild IIFE as FlatPack's dropdown, then points `configuration.widget_script_path` at the file. MCP UI inlines that file before `runtime.js` and `boot.js`.
+A gem such as lists keeps one web markup tree and its own Stimulus controller. It registers that file with `register_controller`. The host generates the entrypoint, bundles it with esbuild, and points `configuration.widget_script_path` at the IIFE. MCP UI inlines that file before `runtime.js` and `boot.js`.
 
 Card mode is `window.mcpUI` being present. Do not sniff the host or the client.
 

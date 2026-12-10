@@ -25,11 +25,16 @@ RecordingStudio::MCP_UI.configure do |config|
   #   Rails.root.join("app/assets/stylesheets/mcp_ui_widget.css")
   # ]
   #
-  # Prebuilt widget script, inlined before the editor runtime. Build it with
-  # esbuild (Stimulus + the controllers this host wants). nil leaves Stimulus out.
-  # A missing file logs a warning and is skipped. Never a URL.
+  # Prebuilt widget script, inlined before the editor runtime. Gems register
+  # Stimulus controllers with RecordingStudio::MCP_UI.register_controller.
+  # Run `bin/rails recording_studio_mcp_ui:widgets:entrypoint` before esbuild
+  # to write app/javascript/mcp_ui_widgets.js (git-ignore that file). Point this
+  # at the built IIFE. nil leaves Stimulus out. A missing file logs a warning
+  # and is skipped. Never a URL.
   #
   # config.widget_script_path = Rails.root.join("app/assets/builds/mcp_ui_widgets.js")
+  # config.widget_entrypoint_path = Rails.root.join("app/javascript/mcp_ui_widgets.js")
+  # config.register_flatpack_controllers = false
   #
   # Absolute https origins allowed in _meta.ui.csp.resourceDomains so MCP Apps
   # hosts can load cover images. Default is []. No path, query, fragment,
