@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.0"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.1"
 ```
 
 ```bash
@@ -236,6 +236,23 @@ If the host does not list `fullscreen` in `availableDisplayModes`, the mode stay
 `data-mcp-form` on the `<form>` is the tool name or alias. A click on the submit control, Enter in a field, or the form `submit` event calls `mcpUI.callTool` with the `[data-mcp-field]` values. Reading those fields is the editor `collect` path: plain names, bracket names, checkboxes, and `data-mcp-type`. The click path still sends when the frame sandbox blocks native form submission. The form does not navigate. Submit controls are disabled while the call is in flight. A second submit does not send a second call. `data-mcp-reset-on-success` on that form, when present, calls `form.reset()` after a successful call and then sets the nearest enclosing `<details>` to closed. `data-mcp-close-on-success` hides the form after a successful call and, if the card is fullscreen, requests `inline`. An error keeps the typed fields, keeps the form open, and shows the 0.13.2 visible error. A `[data-mcp-form-close]` control hides the form and returns to inline with no tool call. When the host leaves fullscreen, boot hides any form that this opener revealed while going fullscreen. A form that opened inline stays until close or success.
 
 The same `actions` gate applies. An unknown tool does not call.
+
+After the form's `mcpUI.callTool` settles, boot dispatches a bubbling `CustomEvent` on the `<form>`:
+
+- `mcp-ui:form-success` — after a successful call, once the result has been applied (`data-mcp-result`, refresh, `data-mcp-reset-on-success`, `data-mcp-close-on-success`). `event.detail` is `{ tool, result }`. `tool` is the form's `data-mcp-form` value. `result` is the same payload `callTool` resolves with (`structuredContent` when that is an object).
+- `mcp-ui:form-error` — after a failed call, once the visible error has been shown. `event.detail` is `{ tool, error }`. `error` is the rejection value (`Error` with the same message boot would show). Success does not fire the error event, and a failure does not fire the success event.
+
+A submit that never calls (busy form, missing collector, invalid result target, missing `mcpUI.callTool`) does not dispatch either event.
+
+```javascript
+form.addEventListener("mcp-ui:form-success", (event) => {
+	const field = event.target.querySelector('[name="message"]')
+	if (field) field.value = ""
+	window.mcpUI.requestDisplayMode("inline")
+})
+```
+
+Listen on the form, or on an ancestor — the events bubble. Do not wrap `window.mcpUI.callTool` to notice that the form finished.
 
 A `[data-mcp-field]` value that is exactly `$record.<path>` or `$item.<path>` is replaced when the form is sent. Any other string stays as written. A missing path is left out of the payload and the form still submits. `data-mcp-args` on a click control still refuses when a path is missing and never sends null. `data-mcp-result` on the form means the same thing as on a button. Omit it to replace the open record. `local` keeps the record. A region token paints that region and keeps the record.
 

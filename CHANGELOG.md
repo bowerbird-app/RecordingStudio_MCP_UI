@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-10
+
+### Added
+- After a `data-mcp-form` tool call settles, boot dispatches a bubbling `CustomEvent` on the form: `mcp-ui:form-success` with `detail: { tool, result }` once the result has been applied, or `mcp-ui:form-error` with `detail: { tool, error }` once the visible error has been shown. `tool` is the form's `data-mcp-form` value. Widget code can listen on the form instead of wrapping `mcpUI.callTool`.
+
+### Upgrade notes
+- No register, package, CSP, or auth change. Form submit, result apply, reset, close, and error display are unchanged.
+- Listen for `mcp-ui:form-success` / `mcp-ui:form-error` on the form (they bubble). Do not monkey-patch `window.mcpUI.callTool`.
+
 ## [0.15.0] - 2026-12-09
 
 ### Added
@@ -383,7 +392,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - Ruby `action_executor`, `visibility_checker`, and `RecordingStudio::MCP_UI.execute`. Widget writes are ordinary MCP tool calls.
 
-[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/bowerbird-app/RecordingStudio_MCP_UI/compare/v0.13.4...v0.13.5

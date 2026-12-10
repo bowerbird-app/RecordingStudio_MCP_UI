@@ -1144,19 +1144,29 @@
     form.setAttribute("data-mcp-form-busy", "true");
     setFormBusy(form, true);
     clearCallError();
-    root.mcpUI.callTool(form.getAttribute("data-mcp-form"), resolved, {
+    var tool = form.getAttribute("data-mcp-form");
+    root.mcpUI.callTool(tool, resolved, {
       applyRecord: mode === "replace"
     }).then(function (payload) {
       if (mode !== "replace") paintResult(mode, payload);
       refreshLoads(refresh.tokens);
       resetFormOnSuccess(form);
       closeFormOnSuccess(form);
+      emitFormCall(form, "mcp-ui:form-success", { tool: tool, result: payload });
     }).catch(function (error) {
       showCallError(errorText(error), form);
+      emitFormCall(form, "mcp-ui:form-error", { tool: tool, error: error });
     }).then(function () {
       form.removeAttribute("data-mcp-form-busy");
       setFormBusy(form, false);
     });
+  }
+
+  function emitFormCall(form, type, detail) {
+    if (!form || typeof form.dispatchEvent !== "function") return;
+    var EventCtor = root.CustomEvent;
+    if (typeof EventCtor !== "function") return;
+    form.dispatchEvent(new EventCtor(type, { bubbles: true, detail: detail }));
   }
 
   function resetFormOnSuccess(form) {

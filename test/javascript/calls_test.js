@@ -90,6 +90,19 @@ function el(tag, attrs) {
       if (index < 0) return null;
       return node.parentNode.children[index + 1] || null;
     },
+    listeners: {},
+    addEventListener(type, fn) {
+      (node.listeners[type] = node.listeners[type] || []).push(fn);
+    },
+    dispatchEvent(event) {
+      if (!event.target) event.target = node;
+      event.currentTarget = node;
+      (node.listeners[event.type] || []).forEach((fn) => fn(event));
+      if (event.bubbles && node.parentNode && typeof node.parentNode.dispatchEvent === "function") {
+        node.parentNode.dispatchEvent(event);
+      }
+      return true;
+    },
     insertBefore(child, ref) {
       if (child.parentNode) child.parentNode.removeChild(child);
       child.parentNode = node;
@@ -198,6 +211,7 @@ function makeWindow(config, root, listeners) {
       constructor(type, init) {
         this.type = type;
         this.detail = init && init.detail;
+        this.bubbles = !!(init && init.bubbles);
       }
     },
     innerWidth: 400,
@@ -1330,6 +1344,67 @@ test("reset-on-success does not reset on error", async () => {
   const alerts = queryAll(widget.parts.root, "[data-mcp-call-error]");
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0].textContent, "nope");
+});
+
+test("a successful form submit dispatches mcp-ui:form-success once, bubbling", async () => {
+  const payload = { ok: true, data: { sent: true } };
+  const widget = await startWidget({
+    actions: Object.assign({ group: "projects.group" }, ACTIONS),
+    onToolCall() { return payload; },
+    decorate(parts) {
+      parts.groupForm = el("form", { "data-mcp-form": "projects.group", "data-mcp-result": "local" });
+      parts.groupName = el("input", { type: "text", name: "name", "data-mcp-field": "", value: "East" });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupName);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.root.appendChild(parts.groupForm);
+    }
+  });
+  const success = [];
+  const error = [];
+  const bubbled = [];
+  widget.parts.groupForm.addEventListener("mcp-ui:form-success", (event) => success.push(event));
+  widget.parts.groupForm.addEventListener("mcp-ui:form-error", (event) => error.push(event));
+  widget.parts.root.addEventListener("mcp-ui:form-success", (event) => bubbled.push(event));
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(success.length, 1);
+  assert.equal(success[0].bubbles, true);
+  assert.equal(success[0].target, widget.parts.groupForm);
+  assert.equal(success[0].detail.tool, "projects.group");
+  assert.deepEqual(JSON.parse(JSON.stringify(success[0].detail.result)), payload);
+  assert.equal(error.length, 0);
+  assert.equal(bubbled.length, 1);
+  assert.equal(bubbled[0], success[0]);
+});
+
+test("a failed form call dispatches mcp-ui:form-error with tool and error", async () => {
+  const widget = await startWidget({
+    actions: Object.assign({ group: "projects.group" }, ACTIONS),
+    onToolCall() {
+      return { isError: true, content: [{ type: "text", text: "nope" }] };
+    },
+    decorate(parts) {
+      parts.groupForm = el("form", { "data-mcp-form": "projects.group", "data-mcp-result": "local" });
+      parts.groupName = el("input", { type: "text", name: "name", "data-mcp-field": "", value: "East" });
+      parts.groupSubmit = el("button", { type: "submit" });
+      parts.groupForm.appendChild(parts.groupName);
+      parts.groupForm.appendChild(parts.groupSubmit);
+      parts.root.appendChild(parts.groupForm);
+    }
+  });
+  const success = [];
+  const error = [];
+  widget.parts.groupForm.addEventListener("mcp-ui:form-success", (event) => success.push(event));
+  widget.parts.groupForm.addEventListener("mcp-ui:form-error", (event) => error.push(event));
+  fire(widget.listeners, "submit", widget.parts.groupForm);
+  await flush();
+  assert.equal(error.length, 1);
+  assert.equal(error[0].bubbles, true);
+  assert.equal(error[0].target, widget.parts.groupForm);
+  assert.equal(error[0].detail.tool, "projects.group");
+  assert.equal(error[0].detail.error && error[0].detail.error.message, "nope");
+  assert.equal(success.length, 0);
 });
 
 test("a successful form without reset-on-success keeps fields", async () => {
