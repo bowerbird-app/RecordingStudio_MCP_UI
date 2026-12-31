@@ -16,6 +16,7 @@ RecordingStudioApi.configure do |config|
   config.rate_limit_api_enabled = false if config.respond_to?(:rate_limit_api_enabled=)
   config.api_request_logging_enabled = false if config.respond_to?(:api_request_logging_enabled=)
   config.api_management_authorization_required = false if config.respond_to?(:api_management_authorization_required=)
+  config.root_type = "Workspace" if config.respond_to?(:root_type=)
 end
 
 RecordingStudioApi.register_endpoint(

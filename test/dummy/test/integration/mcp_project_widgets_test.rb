@@ -147,7 +147,7 @@ class McpProjectWidgetsTest < ActionDispatch::IntegrationTest
     refute_nil view_access
     view_token = issue_delegated_token(
       oauth_client: @oauth_client,
-      user: @user,
+      user: viewer,
       access_recording: view_access,
       role: "view",
       pkce: pkce_pair
