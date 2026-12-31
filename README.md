@@ -22,7 +22,7 @@ See [docs/api_mcp_integration.md](docs/api_mcp_integration.md) for the exact API
 ## Installation
 
 ```ruby
-gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.15.3"
+gem "recording_studio_mcp_ui", github: "bowerbird-app/RecordingStudio_MCP_UI", tag: "v0.16.0"
 ```
 
 ```bash
@@ -30,7 +30,7 @@ bundle install
 bin/rails generate recording_studio_mcp_ui:install
 ```
 
-The engine keeps Recording Studio conventions: `RecordingStudio::Hooks`, core Default Layout via `recording_studio_layout`, and strict recordable declarations. Pins from the gemspec and Gemfiles: gemspec `recording_studio` `>= 7.0, < 8.0`, `rails` `~> 8.1.0`, `view_component` `>= 3.0`; root Recording Studio GitHub tag `v7.7.1` and FlatPack GitHub tag `v0.1.378`; dummy GitHub tag `v7.7.1` (Recording Studio), dummy GitHub tag `v2.19.0` (Admin), dummy GitHub tag `v0.36.0` (Users), dummy GitHub tag `v0.54.0` (Accessible), dummy GitHub tag `v0.32.1` (Attachable), dummy GitHub tag `v0.37.1` (MCP), dummy GitHub tag `v1.2.0` (Trashable), dummy GitHub tag `v0.25.0` (Oauth), dummy GitHub tag `v0.16.0` (Root Switchable), dummy GitHub tag `v1.15.0` (API), dummy GitHub tag `v0.7.0` (Cache), dummy GitHub tag `v0.8.1` (Logs), dummy GitHub tag `v0.9.1` (Metrics), dummy GitHub tag `v0.6.0` (Site Settings), dummy GitHub tag `v6.0.1` (Moveable), dummy GitHub tag `v0.4.1` (Icons), dummy GitHub tag `v0.1.378` (FlatPack). API `v1.15.0` depends on Moveable and Accessible, and Moveable depends on Icons, so the dummy pins those GitHub tags too. MCP `v0.37.1`, Oauth `v0.25.0`, and Root Switchable `v0.16.0` accept Recording Studio 7.7.
+The engine keeps Recording Studio conventions: `RecordingStudio::Hooks`, core Default Layout via `recording_studio_layout`, and strict recordable declarations. Pins from the gemspec and Gemfiles: gemspec `recording_studio` `>= 7.0, < 8.0`, `rails` `~> 8.1.0`, `view_component` `>= 3.0`; root Recording Studio GitHub tag `v7.17.0` and FlatPack GitHub tag `v0.5.42`; dummy GitHub tag `v7.17.0` (Recording Studio), dummy GitHub tag `v2.34.1` (Admin), dummy GitHub tag `v0.59.0` (Users), dummy GitHub tag `v0.70.0` (Accessible), dummy GitHub tag `v0.49.2` (Attachable), dummy GitHub tag `v0.58.0` (MCP), dummy GitHub tag `v1.3.4` (Trashable), dummy GitHub tag `v0.30.0` (Oauth), dummy GitHub tag `v0.22.1` (Root Switchable), dummy GitHub tag `v1.33.0` (API), dummy GitHub tag `v0.10.0` (Cache), dummy GitHub tag `v0.9.0` (Logs), dummy GitHub tag `v0.11.1` (Metrics), dummy GitHub tag `v0.7.1` (Site Settings), dummy GitHub tag `v6.1.1` (Moveable), dummy GitHub tag `v0.5.0` (Icons), dummy GitHub tag `v0.12.4` (Orderable), dummy GitHub tag `v0.5.42` (FlatPack). API `v1.33.0` depends on Moveable and Accessible, Moveable depends on Icons, and Admin `v2.34.1` depends on Orderable, so the dummy pins those GitHub tags too. MCP `v0.58.0`, Oauth `v0.30.0`, and Root Switchable `v0.22.1` accept Recording Studio 7.17.
 
 ## Public Ruby API
 

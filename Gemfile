@@ -6,8 +6,8 @@ source "https://rubygems.org"
 gemspec
 
 # recording_studio is not published to RubyGems; resolve the gemspec pin from GitHub.
-gem "flat_pack", github: "bowerbird-app/flatpack", tag: "v0.1.378"
-gem "recording_studio", github: "bowerbird-app/RecordingStudio", tag: "v7.7.1"
+gem "flat_pack", "~> 0.5", github: "bowerbird-app/flatpack", tag: "v0.5.42"
+gem "recording_studio", "~> 7.17", github: "bowerbird-app/RecordingStudio", tag: "v7.17.0"
 
 gem "devise"
 gem "puma", "8.1.3"
