@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Root: Recording Studio `v7.7.1` → `v7.17.0`, FlatPack `v0.1.378` → `v0.5.42`.
 - Dummy: Recording Studio `v7.7.1` → `v7.17.0`, Accessible `v0.54.0` → `v0.70.0`, Admin `v2.19.0` → `v2.34.1`, API `v1.15.0` → `v1.33.0`, MCP `v0.37.1` → `v0.58.0`, Oauth `v0.25.0` → `v0.30.0`, Users `v0.36.0` → `v0.59.0`, Attachable `v0.32.1` → `v0.49.2`, Metrics `v0.9.1` → `v0.11.1`, Trashable `v1.2.0` → `v1.3.4`, Cache `v0.7.0` → `v0.10.0`, Logs `v0.8.1` → `v0.9.0`, Site Settings `v0.6.0` → `v0.7.1`, Moveable `v6.0.1` → `v6.1.1`, Icons `v0.4.1` → `v0.5.0`, Root Switchable `v0.16.0` → `v0.22.1`, FlatPack `v0.1.378` → `v0.5.42`. Dummy now also pins Orderable `v0.12.4` because Admin `v2.34.1` depends on it.
 - Git pins now use `~> major.minor` with the GitHub tag.
+- Security: lockfile-only dependency updates (action_text-trix 2.1.21, bootsnap 1.27.1, crass 1.0.10, jwt 3.6.0, kamal 2.13.0, nokogiri 1.20.0, omniauth 2.4.3, rdoc 8.2.0, simplecov 1.3.3).
 
 ### Upgrade notes
 - No register, package, CSP, or auth change. Hosts that already satisfy the gemspec floors can bump this gem without changing their Recording Studio or FlatPack pins.
