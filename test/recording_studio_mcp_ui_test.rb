@@ -82,6 +82,14 @@ class RecordingStudioMcpUiTest < Minitest::Test
     assert_includes schema, 'create_table "recording_studio_access_rules"'
     assert_includes schema, 'create_table "recording_studio_attachable_libraries"'
     assert_includes schema, 'create_table "recording_studio_attachable_placements"'
+    assert_includes schema, 't.datetime "rights_confirmed_at"'
+    assert_includes schema, 't.string "rights_confirmed_by"'
+    assert_includes schema, 't.string "slot"'
+    assert_includes schema, "index_rs_attachable_attachments_on_slot"
+    assert_includes schema, 'create_table "recording_studio_mcp_event_delivery_settings"'
+    assert_includes schema, 'create_table "recording_studio_mcp_event_delivery_windows"'
+    assert_includes schema, 't.string "error_code"'
+    assert_includes schema, 't.string "api_key"'
     assert_includes schema, "index_rs_events_on_root_and_timeline"
   end
 

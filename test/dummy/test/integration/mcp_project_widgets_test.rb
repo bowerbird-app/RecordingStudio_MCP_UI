@@ -198,4 +198,30 @@ class McpProjectWidgetsTest < ActionDispatch::IntegrationTest
     assert_equal "conflict", body["error"]
     assert_equal "Widget House", @project.reload.title
   end
+
+  test "mcp post persists a usage log row with the 0.58 columns" do
+    RecordingStudioMcp::UsageLog.reset_column_information
+    %w[api_key error_code error_class error_message].each do |column|
+      assert_includes RecordingStudioMcp::UsageLog.column_names, column
+    end
+
+    before = RecordingStudioMcp::UsageLog.count
+    post "/recording_studio_mcp",
+         params: rpc("tools/call", name: "projects.show", arguments: { id: @project.id }).to_json,
+         headers: json_headers("Authorization" => "Bearer #{@token}")
+
+    assert_response :success, response.body
+    payload = JSON.parse(response.body)
+    refute payload.dig("result", "isError"), payload.inspect
+
+    assert_equal before + 1, RecordingStudioMcp::UsageLog.count
+    log = RecordingStudioMcp::UsageLog.order(:occurred_at, :created_at).last
+    assert_equal "tools/call", log.method_name
+    assert_equal "projects.show", log.subject_name
+    assert_equal "public", log.api_key
+    assert_nil log.error_code
+    assert_nil log.error_class
+    assert_nil log.error_message
+    refute log.failed
+  end
 end
